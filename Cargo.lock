@@ -2225,7 +2225,7 @@ dependencies = [
  "serde_json",
  "solidcraft-control 0.61.5",
  "solidcraft-look",
- "solidcraft-theme 0.57.0",
+ "solidcraft-theme",
  "solidcraft-ui-kit",
  "winit",
 ]
@@ -2580,11 +2580,11 @@ dependencies = [
  "serde_json",
  "skrifa",
  "solidcraft-look",
- "solidcraft-panel-layout 0.57.0",
- "solidcraft-theme 0.57.0",
+ "solidcraft-panel-layout",
+ "solidcraft-theme",
  "solidcraft-ui-kit",
- "solidcraft-ui-registry 0.57.0",
- "solidcraft-ui-text 0.57.0",
+ "solidcraft-ui-registry",
+ "solidcraft-ui-text",
  "web-time",
 ]
 
@@ -3055,7 +3055,7 @@ dependencies = [
  "log",
  "presser",
  "thiserror 2.0.21",
- "windows 0.61.3",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -3204,7 +3204,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.61.2",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -6261,11 +6261,11 @@ dependencies = [
  "solidcraft-icon-svg 0.57.0",
  "solidcraft-io",
  "solidcraft-kernel",
- "solidcraft-panel-layout 0.57.0",
+ "solidcraft-panel-layout",
  "solidcraft-profile",
  "solidcraft-render",
  "solidcraft-sketch",
- "solidcraft-ui-text 0.57.0",
+ "solidcraft-ui-text",
  "solidcraft-viewport 0.57.0",
  "solidcraft-views",
  "thiserror 2.0.21",
@@ -6565,13 +6565,13 @@ dependencies = [
 
 [[package]]
 name = "solidcraft-look"
-version = "0.57.0"
-source = "git+https://github.com/tangency-labs/solidcraft?tag=v0.57.0#7e2995b7b28dc8bde00ff9159c191839a95634f6"
+version = "0.61.5"
+source = "git+https://github.com/akmonroe/solidcraft?rev=b6adff90d4cd5c7cd0731c66fd982c7bc73565a9#b6adff90d4cd5c7cd0731c66fd982c7bc73565a9"
 dependencies = [
  "egui",
  "log",
- "solidcraft-color 0.57.0",
- "solidcraft-theme 0.57.0",
+ "solidcraft-color 0.61.5",
+ "solidcraft-theme",
  "solidcraft-ui-kit",
  "toml",
 ]
@@ -6583,17 +6583,6 @@ source = "git+https://github.com/tangency-labs/solidcraft?tag=v0.57.0#7e2995b7b2
 dependencies = [
  "cad-values 0.1.0 (git+https://github.com/tangency-labs/solidcraft?tag=v0.57.0)",
  "serde",
-]
-
-[[package]]
-name = "solidcraft-panel-layout"
-version = "0.57.0"
-source = "git+https://github.com/tangency-labs/solidcraft?tag=v0.57.0#7e2995b7b28dc8bde00ff9159c191839a95634f6"
-dependencies = [
- "schemars",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -6677,17 +6666,6 @@ dependencies = [
 
 [[package]]
 name = "solidcraft-theme"
-version = "0.57.0"
-source = "git+https://github.com/tangency-labs/solidcraft?tag=v0.57.0#7e2995b7b28dc8bde00ff9159c191839a95634f6"
-dependencies = [
- "egui",
- "serde",
- "serde_json",
- "solidcraft-color 0.57.0",
-]
-
-[[package]]
-name = "solidcraft-theme"
 version = "0.61.5"
 source = "git+https://github.com/akmonroe/solidcraft?rev=b6adff90d4cd5c7cd0731c66fd982c7bc73565a9#b6adff90d4cd5c7cd0731c66fd982c7bc73565a9"
 dependencies = [
@@ -6722,12 +6700,12 @@ dependencies = [
  "serde_json",
  "solidcraft-color 0.61.5",
  "solidcraft-icon-svg 0.61.5",
- "solidcraft-panel-layout 0.61.5",
+ "solidcraft-panel-layout",
  "solidcraft-space-mouse",
- "solidcraft-theme 0.61.5",
+ "solidcraft-theme",
  "solidcraft-ui-intent",
- "solidcraft-ui-registry 0.61.5",
- "solidcraft-ui-text 0.61.5",
+ "solidcraft-ui-registry",
+ "solidcraft-ui-text",
  "solidcraft-viewport-egui",
  "solidcraft-viewport-gpu",
  "solidcraft-window-gpu",
@@ -6737,30 +6715,10 @@ dependencies = [
 
 [[package]]
 name = "solidcraft-ui-registry"
-version = "0.57.0"
-source = "git+https://github.com/tangency-labs/solidcraft?tag=v0.57.0#7e2995b7b28dc8bde00ff9159c191839a95634f6"
-dependencies = [
- "egui",
-]
-
-[[package]]
-name = "solidcraft-ui-registry"
 version = "0.61.5"
 source = "git+https://github.com/akmonroe/solidcraft?rev=b6adff90d4cd5c7cd0731c66fd982c7bc73565a9#b6adff90d4cd5c7cd0731c66fd982c7bc73565a9"
 dependencies = [
  "egui",
-]
-
-[[package]]
-name = "solidcraft-ui-text"
-version = "0.57.0"
-source = "git+https://github.com/tangency-labs/solidcraft?tag=v0.57.0#7e2995b7b28dc8bde00ff9159c191839a95634f6"
-dependencies = [
- "flate2",
- "log",
- "serde_json",
- "sys-locale",
- "unicode-bidi",
 ]
 
 [[package]]
