@@ -802,6 +802,18 @@ impl ModelApp {
         serde_json::to_string(&self.prefs).map_err(|e| e.to_string())
     }
 
+    /// Interface scale for a host that sets layout before the first frame (Android first start).
+    pub fn set_ui_scale(&mut self, ui_scale: f32) {
+        if solidcraft_ui_kit::prefs_appearance::UI_SCALE.contains(&ui_scale) {
+            self.prefs.ui_scale = ui_scale;
+        }
+    }
+
+    /// Current interface scale (for logging after [`set_ui_scale`]).
+    pub fn ui_scale(&self) -> f32 {
+        self.prefs.ui_scale
+    }
+
     pub fn new(mut session: Session) -> ModelApp {
         // The window's own model: its commands count as clicks unless said otherwise.
         session.origin.get_or_insert(fieldcraft_engine::usage::Origin::Ui);

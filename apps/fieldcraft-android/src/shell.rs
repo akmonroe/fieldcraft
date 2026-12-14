@@ -15,7 +15,9 @@ type PickerFuture = Pin<Box<dyn Future<Output = Option<String>> + 'static>>;
 
 use eframe::wgpu;
 use fieldcraft_engine::Session;
-use fieldcraft_ui_egui::files::{FilePicker, Filter, Services};
+use fieldcraft_ui_egui::files::{FilePicker, Filter, PickFile, Services};
+use solidcraft_theme::Tokens;
+use solidcraft_ui_kit::window_chrome;
 use fieldcraft_ui_egui::ModelApp;
 use winit::platform::android::activity::AndroidApp;
 
@@ -92,7 +94,7 @@ fn wgpu_options(backends: wgpu::Backends) -> eframe::egui_wgpu::WgpuConfiguratio
         setup.instance_descriptor.backends = backends;
         setup.power_preference = wgpu::PowerPreference::HighPerformance;
         let base = setup.device_descriptor.clone();
-        setup.device_descriptor = std::sync::Arc::new(move |adapter| fieldcraft_viewport_gpu::window_device_request(adapter, base(adapter)));
+        setup.device_descriptor = std::sync::Arc::new(move |adapter| solidcraft_viewport_gpu::window_device_request(adapter, base(adapter)));
     }
     options
 }
@@ -616,7 +618,7 @@ impl Shell {
             frames_after_gpu: 0,
             written_prefs: None,
             prefs_checked: Instant::now(),
-            first_start: stored.is_none(),
+            first_start: !stored,
             away: false,
             #[cfg(feature = "assistant")]
             assistant_was_busy: false,
@@ -768,8 +770,9 @@ impl Shell {
         if across.is_finite() && across > 0.0 {
             let window = ctx.viewport_rect().size() * ctx.zoom_factor();
             let scale = if fieldcraft_ui_egui::phone::phone_sized(window.x, window.y) { PHONE_SCALE } else { (across / 1000.0).clamp(1.0, 1.25) };
-            self.solve.prefs.ui_scale = (scale * 20.0).round() / 20.0;
-            log::info!("Android: interface scale {} for a screen {across:.0} points across", self.solve.prefs.ui_scale);
+            let ui_scale = (scale * 20.0).round() / 20.0;
+            self.solve.set_ui_scale(ui_scale);
+            log::info!("Android: interface scale {} for a screen {across:.0} points across", self.solve.ui_scale());
         }
     }
 
@@ -790,7 +793,7 @@ impl Shell {
     fn paint_outside_content(&self, ui: &egui::Ui) {
         let screen = ui.ctx().content_rect().expand2(egui::vec2(0.0, 0.0));
         let full = ui.max_rect();
-        let color = fieldcraft_theme::Tokens::get().app_bar;
+        let color = Tokens::get().app_bar;
         let painter = ui.painter();
         for strip in [
             egui::Rect::from_min_max(full.min, egui::pos2(full.max.x, screen.min.y)),
@@ -827,11 +830,13 @@ impl Shell {
 /// The host services: the system's document pickers ([`Documents`]) and the graphics settings.
 fn services(docs: &Rc<RefCell<Documents>>, settings: &Path) -> Services {
     let docs = docs.clone();
-    let pick_file = Some(Box::new(move |request| match request {
-        FilePicker::Open { filters } => docs.borrow_mut().pick_open(&filters),
-        FilePicker::Save { name, filters } => {
-            let exts: Vec<&str> = filters.iter().flat_map(|f| f.extensions.iter().map(String::as_str)).collect();
-            docs.borrow_mut().pick_save(&name, &exts)
+    let pick_file: Option<PickFile> = Some(Box::new(move |request| -> PickerFuture {
+        match request {
+            FilePicker::Open { filters } => docs.borrow_mut().pick_open(&filters),
+            FilePicker::Save { name, filters } => {
+                let exts: Vec<&str> = filters.iter().flat_map(|f| f.extensions.iter().map(String::as_str)).collect();
+                docs.borrow_mut().pick_save(&name, &exts)
+            }
         }
     }));
     #[cfg(feature = "assistant")]
@@ -938,8 +943,8 @@ impl eframe::App for Shell {
             raw.events.retain(|e| !matches!(e, egui::Event::Paste(_)));
             raw.events.push(egui::Event::Paste(text));
         }
-        fieldcraft_ui_egui::window_chrome::collapse_pointer_motion(ctx, raw);
-        fieldcraft_ui_egui::window_chrome::release_stale_input(ctx, raw);
+        window_chrome::collapse_pointer_motion(ctx, raw);
+        window_chrome::release_stale_input(ctx, raw);
         self.pointers.take();
         self.solve.raw_input_hook(ctx, raw);
     }

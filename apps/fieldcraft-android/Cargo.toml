@@ -15,7 +15,7 @@ default = []
 # In-app assistant (Milestone B): shares `fieldcraft-ui-egui/assistant`.
 assistant = ["fieldcraft-ui-egui/assistant"]
 # Loopback control channel for test APKs (`scripts/android/build-apk.sh --test`).
-control = ["dep:fieldcraft-engine", "dep:solidcraft-control"]
+control = ["dep:solidcraft-control"]
 
 [lints.rust]
 unsafe_code = "deny"
@@ -39,8 +39,9 @@ serde_json = { workspace = true }
 libc = "0.2"
 
 [target.'cfg(target_os = "android")'.dependencies]
-fieldcraft-engine = { workspace = true, optional = true }
+fieldcraft-engine = { workspace = true }
 solidcraft-control = { workspace = true, optional = true }
+solidcraft-viewport-gpu = { workspace = true }
 fieldcraft-ui-egui = { workspace = true }
 fieldcraft-update = { workspace = true }
 fieldcraft-io = { workspace = true }
