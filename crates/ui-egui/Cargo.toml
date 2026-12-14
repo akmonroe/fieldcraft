@@ -9,7 +9,7 @@ license.workspace = true
 workspace = true
 
 [features]
-default = ["assistant"]
+default = []
 # In-app assistant (SolidCraft-derived); off on Android milestone A builds.
 assistant = []
 assistant-chat-tests = ["assistant"]
@@ -30,7 +30,6 @@ solidcraft-look = { workspace = true }
 solidcraft-ui-registry = { workspace = true }
 solidcraft-ui-text = { workspace = true }
 solidcraft-panel-layout = { workspace = true }
-solidcraft-control = { workspace = true }
 egui-wgpu = { workspace = true }
 fieldcraft-gpu = { workspace = true }
 serde = { workspace = true }

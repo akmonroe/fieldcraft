@@ -186,9 +186,10 @@ opt-level = 3
 # Faster iterative Android NDK builds (see scripts/android/build-apk.sh).
 [profile.profiling]
 inherits = "release"
-debug = true
+# Line tables only: full debug on cross builds spikes rustc RSS (solidcore-kernel).
+debug = "line-tables-only"
 lto = false
-codegen-units = 16
+codegen-units = 64
 
 [profile.release]
 opt-level = 3
@@ -215,3 +216,8 @@ epaint_default_fonts = { git = "https://github.com/tangency-labs/solidcraft", ta
 # winit with SolidCraft's fix (vendor/winit there): trackpad pinch and rotation gestures on Wayland
 # (zwp_pointer_gestures_v1), which winit 0.30 never binds.
 winit = { git = "https://github.com/tangency-labs/solidcraft", tag = "v0.57.0" }
+
+# solidcraft-ui-kit @ v0.57.0 pulls arboard on Android (no backend). akmonroe/solidcraft @ craft-android
+# rev gates arboard off Android and uses `set_clipboard_reader` instead (see FieldCraft Android shell).
+[patch."https://github.com/tangency-labs/solidcraft"]
+solidcraft-ui-kit = { git = "https://github.com/akmonroe/solidcraft", rev = "b6adff90d4cd5c7cd0731c66fd982c7bc73565a9" }

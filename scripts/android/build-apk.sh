@@ -94,8 +94,8 @@ for abi in "${abis[@]}"; do
     export "CC_${target//-/_}=$clang" "CXX_${target//-/_}=$clangxx" "AR_${target//-/_}=$FC_NDK_BIN/llvm-ar"
     export "CARGO_TARGET_${triple_env}_LINKER=$clang"
     # 16 KiB pages (Android 15 devices may have them) and the library's own name for the loader.
-    # Many codegen units lowers peak rustc RSS on cross builds (avoids OOM on smaller agents).
-    export "CARGO_TARGET_${triple_env}_RUSTFLAGS=-C codegen-units=128 -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libfieldcraft_android.so"
+    # Many codegen units and less debuginfo lower peak rustc RSS on cross builds.
+    export "CARGO_TARGET_${triple_env}_RUSTFLAGS=-C codegen-units=128 -C debuginfo=1 -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libfieldcraft_android.so"
     echo "Building libfieldcraft_android.so for $abi ($target, $profile)"
     features=()
     [ "$test_build" = 1 ] && features=(--features control)
