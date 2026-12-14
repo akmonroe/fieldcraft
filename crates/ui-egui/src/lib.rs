@@ -53,6 +53,43 @@ pub mod monitor;
 pub mod navigation;
 pub mod node_move;
 pub mod orbit;
+pub mod phone;
+#[cfg(feature = "assistant")]
+pub mod agent_chat;
+#[cfg(feature = "assistant")]
+pub mod agent_cursor;
+#[cfg(feature = "assistant")]
+pub mod agent_label;
+#[cfg(feature = "assistant")]
+mod assistant_app;
+#[cfg(feature = "assistant")]
+mod assistant_prefs;
+#[cfg(feature = "assistant")]
+pub mod control_job;
+#[cfg(feature = "assistant")]
+mod control_params;
+#[cfg(feature = "assistant")]
+pub mod control_switch;
+#[cfg(feature = "assistant")]
+pub mod deferred;
+#[cfg(feature = "assistant")]
+pub mod documents;
+#[cfg(feature = "assistant")]
+mod file_load;
+#[cfg(feature = "assistant")]
+mod file_picker;
+#[cfg(feature = "assistant")]
+pub mod home;
+#[cfg(feature = "assistant")]
+pub mod keymap;
+#[cfg(feature = "assistant")]
+mod panel_runtime;
+#[cfg(feature = "assistant")]
+pub mod policy;
+#[cfg(feature = "assistant")]
+mod starting;
+#[cfg(feature = "assistant")]
+pub mod tickets;
 pub mod palette;
 pub mod panels;
 pub mod path_panel;
@@ -78,6 +115,8 @@ pub mod titlebar;
 pub mod toolbar;
 pub mod updates;
 pub mod viewport;
+
+pub use solidcraft_ui_kit as ui_kit;
 
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -694,6 +733,30 @@ pub struct ModelApp {
     /// 3D mouse settings changed while a slider is dragged, not written to the preferences file
     /// yet ([`ModelApp::settle_spacemouse_prefs`]).
     spacemouse_unsaved: bool,
+    /// Phone-sized window layout (Android; [`phone`]).
+    pub phone: phone::State,
+    #[cfg(feature = "assistant")]
+    pub blur: solidcraft_ui_kit::blur::State,
+    #[cfg(feature = "assistant")]
+    pub(crate) policy: policy::Policy,
+    #[cfg(feature = "assistant")]
+    pub agent_chat: agent_chat::AgentChat,
+    #[cfg(feature = "assistant")]
+    pub docs: documents::Documents,
+    #[cfg(feature = "assistant")]
+    pub home: home::Home,
+    #[cfg(feature = "assistant")]
+    pub control_switch: control_switch::ControlSwitch,
+    #[cfg(feature = "assistant")]
+    pub(crate) chat_jobs: deferred::ChatJobs,
+    #[cfg(feature = "assistant")]
+    pub(crate) control_held: std::collections::VecDeque<control::ControlRequest>,
+    #[cfg(feature = "assistant")]
+    pub(crate) control_job: Option<control_job::ControlJob>,
+    #[cfg(feature = "assistant")]
+    pub agent: agent_cursor::AgentCursor,
+    #[cfg(feature = "assistant")]
+    pub(crate) assistant_waits: Vec<agent_chat::bridge::PendingWait>,
 }
 
 struct PrefsRetry {
@@ -718,7 +781,27 @@ pub fn register_picture_drawer() {
 /// frame or a background job, so drawing is not starved.
 pub(crate) const PER_FRAME: usize = 64;
 
+/// Key eframe uses for the JSON blob the Android shell mirrors into `app.ron`.
+pub mod prefs {
+    pub const STORAGE_KEY: &str = "fieldcraft.prefs";
+}
+
 impl ModelApp {
+    /// True while a native file chooser or a background open is in flight (Android documents).
+    pub fn file_picker_busy(&self) -> bool {
+        self.picker.is_some() || self.loading.is_some()
+    }
+
+    /// Open a path from SAF or another app.
+    pub fn open_chosen_file(&mut self, path: &str) {
+        self.open_path(path);
+    }
+
+    /// Preferences JSON for the host to store under [`prefs::STORAGE_KEY`].
+    pub fn try_prefs(&self) -> Result<String, String> {
+        serde_json::to_string(&self.prefs).map_err(|e| e.to_string())
+    }
+
     pub fn new(mut session: Session) -> ModelApp {
         // The window's own model: its commands count as clicks unless said otherwise.
         session.origin.get_or_insert(fieldcraft_engine::usage::Origin::Ui);
@@ -833,6 +916,29 @@ impl ModelApp {
             #[cfg(not(target_arch = "wasm32"))]
             spacemouse: None,
             spacemouse_unsaved: false,
+            phone: phone::State::default(),
+            #[cfg(feature = "assistant")]
+            blur: Default::default(),
+            #[cfg(feature = "assistant")]
+            policy: Default::default(),
+            #[cfg(feature = "assistant")]
+            agent_chat: Default::default(),
+            #[cfg(feature = "assistant")]
+            docs: documents::Documents::new(),
+            #[cfg(feature = "assistant")]
+            home: Default::default(),
+            #[cfg(feature = "assistant")]
+            control_switch: Default::default(),
+            #[cfg(feature = "assistant")]
+            chat_jobs: Default::default(),
+            #[cfg(feature = "assistant")]
+            control_held: std::collections::VecDeque::new(),
+            #[cfg(feature = "assistant")]
+            control_job: None,
+            #[cfg(feature = "assistant")]
+            agent: Default::default(),
+            #[cfg(feature = "assistant")]
+            assistant_waits: Vec::new(),
         }
     }
 
@@ -2796,6 +2902,13 @@ impl ModelApp {
         if self.external_fit.is_none() && self.session.results_view.as_ref().is_some_and(|v| v.animate) {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(results::PERIOD / results::FRAMES as f64));
         }
+        #[cfg(feature = "assistant")]
+        {
+            documents::sync_home(self);
+            agent_chat::poll(self, ctx);
+            agent_cursor::step(self, ctx);
+            control_switch::ControlSwitch::poll_app(self);
+        }
         self.screenshots(ctx);
     }
 
@@ -3066,6 +3179,10 @@ impl ModelApp {
     /// 6. native viewport hook (PR 4b);
     /// 7. drain deferred `PanelCommand`s, persist dirty layout transitions, and paint top corners.
     fn shell(&mut self, ui: &mut egui::Ui) {
+        if self.phone.active() {
+            phone::shell(self, ui);
+            return;
+        }
         context::clear_stale_hover(self);
         self.shell.clear(self.ui.history_dock);
         toolbar::toolbar(self, ui);

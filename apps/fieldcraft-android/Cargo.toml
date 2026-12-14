@@ -1,0 +1,53 @@
+[package]
+name = "fieldcraft-android"
+description = "FieldCraft for Android: thin NativeActivity entry around craft-android (docs/android.md)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "fieldcraft_android"
+crate-type = ["cdylib"]
+
+[features]
+default = []
+# In-app assistant (Milestone B): shares `fieldcraft-ui-egui/assistant`.
+assistant = ["fieldcraft-ui-egui/assistant"]
+# Loopback control channel for test APKs (`scripts/android/build-apk.sh --test`).
+control = ["dep:fieldcraft-engine", "dep:solidcraft-control"]
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+too_many_arguments = "allow"
+type_complexity = "allow"
+neg_cmp_op_on_partial_ord = "allow"
+print_stderr = "deny"
+
+[dependencies]
+craft-android = { workspace = true }
+egui = { workspace = true }
+log = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+fieldcraft-engine = { workspace = true, optional = true }
+solidcraft-control = { workspace = true, optional = true }
+fieldcraft-ui-egui = { workspace = true }
+fieldcraft-update = { workspace = true }
+fieldcraft-io = { workspace = true }
+solidcraft-ui-kit = { workspace = true }
+solidcraft-look = { workspace = true }
+solidcraft-theme = { workspace = true }
+eframe = { workspace = true, features = ["default_fonts", "wgpu", "links", "android-native-activity", "persistence"] }
+winit = { version = "0.30", default-features = false, features = ["android-native-activity"] }
+jni = "0.22"
+ndk-sys = "0.6"

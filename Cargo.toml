@@ -37,6 +37,10 @@ fieldcraft-fv-gpu = { path = "crates/fv-gpu" }
 fieldcraft-mesh-gpu = { path = "crates/mesh-gpu" }
 fieldcraft-spacemouse = { path = "crates/spacemouse" }
 fieldcraft-spacemouse-hid = { path = "crates/spacemouse-hid" }
+# Shared Android host (akmonroe/solidcraft PR #8); JNI and product entry stay in fieldcraft-android.
+craft-android = { git = "https://github.com/akmonroe/solidcraft", rev = "b6adff90d4cd5c7cd0731c66fd982c7bc73565a9" }
+# Loopback control server with token auth (Android test APK only).
+solidcraft-control = { git = "https://github.com/akmonroe/solidcraft", rev = "b6adff90d4cd5c7cd0731c66fd982c7bc73565a9" }
 
 # foundation
 thiserror = "2"
@@ -178,6 +182,13 @@ opt-level = 3
 
 [profile.ci.package.fieldcraft-solver]
 opt-level = 3
+
+# Faster iterative Android NDK builds (see scripts/android/build-apk.sh).
+[profile.profiling]
+inherits = "release"
+debug = true
+lto = false
+codegen-units = 16
 
 [profile.release]
 opt-level = 3

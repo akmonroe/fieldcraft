@@ -589,6 +589,9 @@ name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+dependencies = [
+ "serde_core",
+]
 
 [[package]]
 name = "bitvec"
@@ -1307,6 +1310,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-android"
+version = "0.61.5"
+source = "git+https://github.com/akmonroe/solidcraft?rev=b6adff90d4cd5c7cd0731c66fd982c7bc73565a9#b6adff90d4cd5c7cd0731c66fd982c7bc73565a9"
+dependencies = [
+ "egui",
+ "log",
+ "rustls",
+ "serde",
+ "serde_json",
+ "ureq",
+]
+
+[[package]]
 name = "craft-plugin"
 version = "0.57.0"
 source = "git+https://github.com/tangency-labs/solidcraft?tag=v0.57.0#7e2995b7b28dc8bde00ff9159c191839a95634f6"
@@ -1807,7 +1823,9 @@ dependencies = [
  "pollster 1.0.3",
  "profiling",
  "raw-window-handle",
+ "ron",
  "send_wrapper",
+ "serde",
  "static_assertions",
  "wasm-bindgen",
  "web-sys",
@@ -1831,6 +1849,7 @@ dependencies = [
  "log",
  "nohash-hasher",
  "profiling",
+ "ron",
  "serde",
  "smallvec",
  "unicode-segmentation",
@@ -2153,6 +2172,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "fieldcraft-android"
+version = "0.10.1"
+dependencies = [
+ "craft-android",
+ "eframe",
+ "egui",
+ "fieldcraft-engine",
+ "fieldcraft-io",
+ "fieldcraft-ui-egui",
+ "fieldcraft-update",
+ "jni",
+ "libc",
+ "log",
+ "ndk-sys",
+ "serde",
+ "serde_json",
+ "solidcraft-control 0.61.5",
+ "solidcraft-look",
+ "solidcraft-theme",
+ "solidcraft-ui-kit",
+ "winit",
+]
+
+[[package]]
 name = "fieldcraft-cli"
 version = "0.10.1"
 dependencies = [
@@ -2204,6 +2247,7 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+ "solidcraft-panel-layout",
  "sysinfo",
  "thiserror 2.0.21",
  "web-time",
@@ -2496,10 +2540,12 @@ dependencies = [
  "fieldcraft-update",
  "fontdb",
  "log",
+ "nix 0.29.0",
  "png",
  "serde",
  "serde_json",
  "skrifa",
+ "solidcraft-control 0.61.5",
  "solidcraft-look",
  "solidcraft-panel-layout",
  "solidcraft-theme",
@@ -5165,6 +5211,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e27ee8bb91ca0adcf0ecb116293afa12d393f9c2b9b9cd54d33e8078fe19839"
 
 [[package]]
+name = "ron"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "97b3fe97c18ff24299ea56f802c5693eb34266fb0bc8317f4e101debc8a3ceaf"
+dependencies = [
+ "bitflags 2.13.2",
+ "serde",
+ "serde_derive",
+ "typeid",
+ "unicode-ident",
+]
+
+[[package]]
 name = "roxmltree"
 version = "0.21.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6052,6 +6111,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "solidcraft-control"
+version = "0.61.5"
+source = "git+https://github.com/akmonroe/solidcraft?rev=b6adff90d4cd5c7cd0731c66fd982c7bc73565a9#b6adff90d4cd5c7cd0731c66fd982c7bc73565a9"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "solidcraft-derive"
 version = "0.57.0"
 source = "git+https://github.com/tangency-labs/solidcraft?tag=v0.57.0#7e2995b7b28dc8bde00ff9159c191839a95634f6"
@@ -6131,7 +6200,7 @@ dependencies = [
  "solidcore-record",
  "solidcraft-bookmarks",
  "solidcraft-color",
- "solidcraft-control",
+ "solidcraft-control 0.57.0",
  "solidcraft-doc",
  "solidcraft-dynamics",
  "solidcraft-feature-cam",
@@ -7150,6 +7219,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e"
 
 [[package]]
+name = "typeid"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc7d623258602320d5c55d1bc22793b57daff0ec7efc270ea7d55ce1d5f5471c"
+
+[[package]]
 name = "typenum"
 version = "1.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7247,6 +7322,7 @@ dependencies = [
  "rustls-platform-verifier",
  "ureq-proto",
  "utf8-zero",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -7639,6 +7715,15 @@ name = "webpki-root-certs"
 version = "1.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "293198dcebfb821155b5092ab94b5a82ff180eddd7241df3bd6e66a4ffd1a585"
+dependencies = [
+ "rustls-pki-types",
+]
+
+[[package]]
+name = "webpki-roots"
+version = "1.0.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
 dependencies = [
  "rustls-pki-types",
 ]
