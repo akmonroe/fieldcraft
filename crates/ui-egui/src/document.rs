@@ -157,7 +157,7 @@ impl ModelApp {
             panels: _,
             settings_edited: _,
             // The device and its settings are the window's; the gesture's pivot is the old model's.
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
             spacemouse,
             spacemouse_unsaved: _,
             phone: _,
@@ -171,7 +171,7 @@ impl ModelApp {
         *node_move = Default::default();
         *node_drag = None;
         viewport.document_replaced();
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
         if let Some(nav) = spacemouse {
             nav.document_replaced();
         }

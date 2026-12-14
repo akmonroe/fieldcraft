@@ -104,7 +104,7 @@ pub mod selection;
 pub mod settings;
 mod settings_navigation;
 pub mod shell;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
 pub mod spacemouse;
 pub mod spacemouse_settings;
 pub mod start;
@@ -728,7 +728,7 @@ pub struct ModelApp {
     /// The search's query and its results.
     search: Option<(String, std::sync::Arc<Vec<palette::Hit>>)>,
     /// The 3D mouse, when the desktop app reads one ([`ModelApp::with_spacemouse`]).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
     spacemouse: Option<spacemouse::Nav>,
     /// 3D mouse settings changed while a slider is dragged, not written to the preferences file
     /// yet ([`ModelApp::settle_spacemouse_prefs`]).
@@ -913,7 +913,7 @@ impl ModelApp {
             search: None,
             properties: None,
             mesh_made: None,
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
             spacemouse: None,
             spacemouse_unsaved: false,
             phone: phone::State::default(),

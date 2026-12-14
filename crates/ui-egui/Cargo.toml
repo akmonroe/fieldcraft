@@ -47,7 +47,9 @@ fieldcraft-spacemouse = { workspace = true }
 [target.'cfg(all(not(target_arch = "wasm32"), unix, not(target_os = "android")))'.dependencies]
 nix = { version = "0.29.0", features = ["process", "signal"] }
 
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))'.dependencies]
+fieldcraft-spacemouse-hid = { workspace = true }
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 fontdb = { workspace = true }
 skrifa = { workspace = true }
-fieldcraft-spacemouse-hid = { workspace = true }

@@ -72,12 +72,12 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui) {
     // The 3D mouse moves the camera before the mouse does (and drops a framing still waiting).
     // An offscreen capture (`ui.capture`) draws the camera as it is: the live device queue is
     // left for the window's next real frame.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
     if !app.capturing {
         app.spacemouse_frame(ui.ctx());
     }
     // A device button may have opened the 3D mouse menu.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
     crate::spacemouse::menu(app, ui);
     app.apply_reframe();
     let response = ui.allocate_rect(rect, Sense::click_and_drag());
@@ -624,7 +624,7 @@ fn navigate(app: &mut ModelApp, ui: &egui::Ui, response: &egui::Response, rect: 
         let sized = scroll.alt_vertical != 0.0
             && ((app.relaxing() && app.relax_scale_radius(step)) || (app.moving_nodes() && app.node_move_scale_radius(step)));
         // The 3Dconnexion driver, running alongside, can turn cap motion into wheel events.
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
         let sized = sized || (vertical != 0.0 && app.spacemouse_wheel_blocked());
         let per_point = -ZOOM_PER_POINT * f64::from(app.ui.navigation.wheel_zoom_speed) * zoom_sign(app);
         if !sized {
@@ -873,9 +873,9 @@ fn pivot_marker(app: &ModelApp, painter: &egui::Painter, t: &Tokens) {
     if !app.ui.navigation.mark_orbit_point {
         return;
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
     let pivot = app.viewport.marker.or_else(|| app.spacemouse_marker());
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
     let pivot = app.viewport.marker;
     if let Some(at) = pivot.and_then(|p| to_screen(app, p)) {
         painter.circle_filled(at, 2.5, t.accent);

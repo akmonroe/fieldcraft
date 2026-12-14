@@ -268,7 +268,7 @@ impl ModelApp {
     pub(crate) fn preview_spacemouse_prefs(&mut self, prefs: DevicePrefs) {
         let prefs = prefs.sanitised();
         self.session.spacemouse = prefs;
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
         if let Some(nav) = self.spacemouse.as_mut() {
             nav.configure(&prefs);
         }
@@ -294,7 +294,7 @@ impl ModelApp {
 
     /// Where the 3D mouse stands.
     pub fn spacemouse_status(&self) -> DeviceStatus {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
         if let Some(nav) = &self.spacemouse {
             return device_status(true, nav.enabled(), nav.device().map(|d| d.name.as_str()));
         }
@@ -303,7 +303,7 @@ impl ModelApp {
 
     /// The device axes as they read now (all zero without a device).
     fn spacemouse_axes(&self) -> [f64; 6] {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
         if let Some(nav) = &self.spacemouse {
             return nav.live_axes(std::time::Instant::now());
         }
@@ -314,7 +314,7 @@ impl ModelApp {
     /// build that reads none), the buttons of [`ButtonDefaults::GENERIC`] and the choices made.
     pub fn spacemouse_button_rows(&self) -> Vec<ButtonRow> {
         let map = self.prefs.spacemouse.buttons;
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
         if let Some(nav) = &self.spacemouse {
             let held = nav.held();
             let ids = nav.device().map(|d| (d.vendor_id, d.product_id));
@@ -323,6 +323,17 @@ impl ModelApp {
             return button_rows(&measured, nav.highest_pressed(), &map, nav.button_defaults(), name, |n| held.contains(n));
         }
         button_rows(&[], 0, &map, &ButtonDefaults::GENERIC, ButtonName::Number, |_| false)
+    }
+}
+
+#[cfg(any(target_arch = "wasm32", target_os = "android"))]
+impl ModelApp {
+    pub(crate) fn spacemouse_frame(&mut self, _ctx: &egui::Context) {}
+    pub(crate) fn spacemouse_marker(&self) -> Option<fieldcraft_render::Vec3> {
+        None
+    }
+    pub(crate) fn spacemouse_wheel_blocked(&self) -> bool {
+        false
     }
 }
 
