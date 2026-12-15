@@ -2,7 +2,7 @@
 //! browser and history, full-width viewport, touch-sized controls. See SolidCraft `phone.rs`
 //! (MIT OR Apache-2.0) for the fuller CAD-oriented version.
 
-use egui::{Color32, Pos2, Rect, Sense, pos2, vec2};
+use egui::{Pos2, Rect, Sense, pos2, vec2};
 use fieldcraft_engine::catalogue::Workspace;
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit as kit;
@@ -10,11 +10,6 @@ use crate::icons;
 use crate::ModelApp;
 use crate::browser;
 use crate::context;
-use crate::files;
-use crate::palette;
-use crate::privacy;
-use crate::report;
-use crate::settings;
 use crate::timeline;
 use crate::viewport;
 
@@ -218,12 +213,6 @@ pub(crate) fn shell(app: &mut ModelApp, ui: &mut egui::Ui) {
         edge_buttons(app, ui.ctx(), &frame);
         drawer(app, ui.ctx(), &frame);
     }
-    palette::popup(app, ui.ctx());
-    files::show(app, ui.ctx());
-    report::show(app, ui.ctx());
-    app.ask_consent();
-    privacy::show(app, ui.ctx());
-    settings::show(app, ui.ctx());
 }
 
 fn workspace_bar(app: &mut ModelApp, ui: &mut egui::Ui, frame: &Frame) {
@@ -322,9 +311,9 @@ fn drawer(app: &mut ModelApp, ctx: &egui::Context, frame: &Frame) {
         .show(ctx, |ui| {
             ui.set_min_size(frame.domain.size());
             ui.set_clip_rect(frame.domain);
-            let scrim = ui.interact(frame.domain, ui.scope_id().with("scrim"), Sense::click());
+            let scrim = ui.interact(frame.domain, ui.scope_id().with("scrim"), Sense::click_and_drag());
             ui.painter().rect_filled(frame.domain, 0.0, tkn.tab_on_fill_dark.gamma_multiply(0.45 * t));
-            if open && scrim.clicked() {
+            if app.phone.open.is_some() && (scrim.clicked() || scrim.drag_started()) {
                 close_now = true;
             }
             let _ = ui.interact(room, ui.scope_id().with("room"), Sense::click());
@@ -347,10 +336,7 @@ fn drawer(app: &mut ModelApp, ctx: &egui::Context, frame: &Frame) {
             content.set_clip_rect(body.intersect(frame.domain));
             if open {
                 match shown {
-                    Drawer::Browser => {
-                        browser::header_title(app, &mut content);
-                        browser::body(app, &mut content);
-                    }
+                    Drawer::Browser => browser::body(app, &mut content),
                     Drawer::History => timeline::body(app, &mut content, true),
                 }
             }

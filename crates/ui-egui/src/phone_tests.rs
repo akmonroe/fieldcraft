@@ -124,6 +124,20 @@ fn settings_survives_portrait_landscape_portrait() {
 }
 
 #[test]
+fn settings_modal_scrim_tap_cancels() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    app.open_settings();
+    settle(&mut app, &ctx, PORTRAIT, 4);
+    let window = registry::rect_of("prefs:window").expect("Settings window");
+    let below = egui::pos2(window.center().x, (window.bottom() + 24.0).min(PORTRAIT.y - 8.0));
+    click_at(&mut app, &ctx, PORTRAIT, below);
+    settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "modal scrim tap should Cancel");
+}
+
+#[test]
 fn report_respects_the_status_bar_inset() {
     let ctx = egui::Context::default();
     let mut app = app();

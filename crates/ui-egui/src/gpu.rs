@@ -64,7 +64,19 @@ struct Resources {
 /// Create the pipelines. Call once with the app's render state and its depth and MSAA settings.
 /// Device errors are logged and kept in `errors` for the status bar (`ctx` is repainted so it
 /// shows), replacing wgpu's default handler, which panics.
-pub fn install(rs: &egui_wgpu::RenderState, depth_bits: u8, samples: u32, errors: GpuErrors, ctx: egui::Context) -> GpuTarget {
+/// The depth format for the window's egui pass and viewport pipelines.
+pub fn depth_format(depth_bits: u8, stencil_bits: u8) -> Option<wgpu::TextureFormat> {
+    egui_wgpu::depth_format_from_bits(depth_bits, stencil_bits)
+}
+
+pub fn install(
+    rs: &egui_wgpu::RenderState,
+    depth_bits: u8,
+    stencil_bits: u8,
+    samples: u32,
+    errors: GpuErrors,
+    ctx: egui::Context,
+) -> GpuTarget {
     rs.device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| {
         let text: String = e.to_string().chars().take(MAX_ERROR_LEN).collect();
         log::error!("graphics device error: {text}");
@@ -73,7 +85,7 @@ pub fn install(rs: &egui_wgpu::RenderState, depth_bits: u8, samples: u32, errors
         }
         ctx.request_repaint();
     }));
-    let t = GpuTarget { format: rs.target_format, depth: egui_wgpu::depth_format_from_bits(depth_bits, 0), samples };
+    let t = GpuTarget { format: rs.target_format, depth: depth_format(depth_bits, stencil_bits), samples };
     rs.renderer.write().callback_resources.insert(Resources::new(&rs.device, t));
     t
 }

@@ -598,7 +598,7 @@ impl Shell {
             solve.agent_chat.attach_failed_tool_store(failed_store);
         }
         let gpu = cc.wgpu_render_state.as_ref().map(|rs| {
-            solve.set_wgpu(rs, DEPTH_BITS, 1, &cc.egui_ctx);
+            solve.set_wgpu(rs, DEPTH_BITS, STENCIL_BITS, 1, &cc.egui_ctx);
             solve.clear_viewport_gpu_upload_cache();
             fieldcraft_ui_egui::register_picture_drawer();
             GpuSetup { rs: rs.clone(), depth_bits: DEPTH_BITS, samples: 1, supported: vec![1] }
@@ -681,12 +681,7 @@ impl Shell {
                     Err(e) => log::warn!("Android: insets that don't read: {e}"),
                 },
                 Some("typed") => match event.get("typed").cloned().map(serde_json::from_value::<Typed>) {
-                    Some(Ok(typed)) => {
-                        raw.events.extend(keyboard::events(typed, modifiers, &mut self.composing));
-                        // The IME path commits through `typed` events; winit also forwards
-                        // `Event::Text` for the same keys — keep one source.
-                        raw.events.retain(|e| !matches!(e, egui::Event::Text(_)));
-                    }
+                    Some(Ok(typed)) => crate::keyboard_merge::merge_typed(raw, typed, modifiers, &mut self.composing),
                     _ => log::warn!("Android: typing that doesn't read"),
                 },
                 Some("picked") => {

@@ -20,6 +20,8 @@ pub mod tls_keys;
 mod agent_net;
 #[cfg(all(target_os = "android", feature = "control"))]
 mod control;
+#[cfg(any(target_os = "android", test))]
+mod keyboard_merge;
 #[cfg(target_os = "android")]
 mod java;
 #[cfg(target_os = "android")]
