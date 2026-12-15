@@ -102,14 +102,13 @@ fn wgpu_options(backends: wgpu::Backends) -> eframe::egui_wgpu::WgpuConfiguratio
 /// Run the app until the Activity is destroyed.
 pub fn run(app: AndroidApp) {
     let folders = Folders::find(&app);
-    let log_dir = fieldcraft_engine::recovery::data_dir().map(|dir| dir.join("logs"));
+    let log_dir = fieldcraft_io::recovery::data_dir().map(|dir| dir.join("logs"));
     if log::set_boxed_logger(Box::new(logcat::Logcat)).is_ok() {
         log::set_max_level(log::LevelFilter::Info);
     } else if let Some(dir) = log_dir.as_deref() {
         let _ = std::fs::create_dir_all(dir);
         let _ = fieldcraft_engine::logfile::install(dir, log::LevelFilter::Info);
     }
-    fieldcraft_engine::io::set_source_commit(env!("FIELDCRAFT_COMMIT"));
     log::info!(
         "FieldCraft {} ({}) started on Android (API {}), files in {}",
         fieldcraft_update::VERSION,
