@@ -55,7 +55,9 @@ pub const PAGES: &[Page<ModelApp>] = &[
         label: "prefs.structure.appearance",
         group: Some("prefs.structure.look"),
         handle: "prefs:page:Appearance",
-        scroll: true,
+        // Android: avoid nesting settings_scroll over the theme grid's own scroller; that pairing
+        // swallowed modal touches on the emulator (#QA 0.10.4).
+        scroll: !cfg!(target_os = "android"),
         draw: appearance,
         defaults: appearance_defaults,
     }),
@@ -387,8 +389,26 @@ fn options() -> Options<'static, ModelApp> {
     }
 }
 
+const SETTINGS_POINTER_RESET: &str = "fc_settings_pointer_reset";
+
+/// Before Preferences draws: let go of a press that began on the viewport so modal taps work.
+fn release_stale_settings_pointer(ctx: &egui::Context, app: &ModelApp) {
+    let key = egui::Id::unique(SETTINGS_POINTER_RESET);
+    let section = app.settings.section;
+    let prev = ctx.data(|d| d.get_temp::<usize>(key));
+    if app.settings.open {
+        if app.settings.opened || prev != Some(section) {
+            kit::window_chrome::mark_input_stale(ctx);
+            ctx.data_mut(|d| d.insert_temp(key, section));
+        }
+    } else {
+        ctx.data_mut(|d| d.remove::<usize>(key));
+    }
+}
+
 /// Draw Settings while it is open; where it stands is `ui.inspect`'s `settings` region.
 pub fn show(app: &mut ModelApp, ctx: &egui::Context) {
+    release_stale_settings_pointer(ctx, app);
     window::show(ctx, app, PAGES, &options(), |_| {});
     if app.settings.open
         && let Some(rect) = solidcraft_ui_registry::rect_of(&format!("{PREFIX}:window"))
@@ -819,6 +839,12 @@ pub const APPEARANCE_OFFERED: [&str; 3] = ["theme", "ui_scale", "color_vision"];
 
 /// Appearance: the kit's page over FieldCraft's settings.
 fn appearance(ui: &mut egui::Ui, app: &mut ModelApp) {
+    #[cfg(target_os = "android")]
+    if kit::compact_viewport(ui.ctx()) {
+        // Stop the carousel offset snap loop from repainting every frame while a touch is down.
+        let offset = ui.make_persistent_id(("appearance_theme_picker", "offset"));
+        ui.data_mut(|d| d.remove::<f64>(offset.with("last_scroll")));
+    }
     kit::prefs_appearance_page::appearance_page(ui, app);
 }
 

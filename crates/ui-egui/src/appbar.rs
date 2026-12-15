@@ -266,9 +266,13 @@ fn fill_overflow_rows(app: &ModelApp, rows: &mut Vec<app_bar::OverflowItem>, app
                 row.icon = crate::updates::UPDATE_ICON.to_string();
                 row.enabled = true;
             }
+            other if other.starts_with(HANDLES.separator) || other == HANDLES.version => {
+                row.enabled = false;
+            }
             other => {
                 if !other.starts_with("action:") && !other.starts_with("pill:") {
-                    log::warn!("unhandled app bar overflow item: {other}");
+                    static WARNED: std::sync::Once = std::sync::Once::new();
+                    WARNED.call_once(|| log::warn!("unhandled app bar overflow item: {other}"));
                 }
             }
         }

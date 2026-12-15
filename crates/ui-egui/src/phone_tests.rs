@@ -238,6 +238,171 @@ fn settings_cancel_after_stale_primary_press() {
 }
 
 #[test]
+fn settings_appearance_cancel_after_stale_primary_press() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    settle(&mut app, &ctx, PORTRAIT, 3);
+    let view = app.phone.frame.expect("frame").view;
+    let press = egui::Event::PointerButton {
+        pos: view.center(),
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    };
+    android_phone_frame(&mut app, &ctx, PORTRAIT, vec![egui::Event::PointerMoved(view.center()), press]);
+    app.settings.section = 1;
+    app.open_settings();
+    settle(&mut app, &ctx, PORTRAIT, 6);
+    // Theme browser may request_repaint every frame while a stale press is held (carousel path).
+    for _ in 0..40 {
+        android_phone_frame(&mut app, &ctx, PORTRAIT, Vec::new());
+    }
+    let cancel = registry::rect_of("prefs:cancel").expect("Cancel is drawn on Appearance");
+    android_phone_frame(
+        &mut app,
+        &ctx,
+        PORTRAIT,
+        vec![
+            egui::Event::PointerButton {
+                pos: cancel.center(),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+            egui::Event::PointerButton {
+                pos: cancel.center(),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "Appearance Cancel after stale viewport press");
+}
+
+#[test]
+fn settings_appearance_sidebar_after_stale_primary_press() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    settle(&mut app, &ctx, PORTRAIT, 3);
+    let view = app.phone.frame.expect("frame").view;
+    android_phone_frame(
+        &mut app,
+        &ctx,
+        PORTRAIT,
+        vec![
+            egui::Event::PointerMoved(view.center()),
+            egui::Event::PointerButton {
+                pos: view.center(),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    app.settings.section = 1;
+    app.open_settings();
+    settle(&mut app, &ctx, PORTRAIT, 6);
+    let general = registry::rect_of("prefs:page:General").expect("General sidebar row");
+    android_phone_frame(
+        &mut app,
+        &ctx,
+        PORTRAIT,
+        vec![
+            egui::Event::PointerButton {
+                pos: general.center(),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+            egui::Event::PointerButton {
+                pos: general.center(),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    settle(&mut app, &ctx, PORTRAIT, 3);
+    assert_eq!(app.settings.section, 0, "Appearance sidebar General after stale press");
+}
+
+#[test]
+fn settings_ok_and_close_after_stale_viewport_press() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    settle(&mut app, &ctx, PORTRAIT, 3);
+    let view = app.phone.frame.expect("frame").view;
+    android_phone_frame(
+        &mut app,
+        &ctx,
+        PORTRAIT,
+        vec![
+            egui::Event::PointerMoved(view.center()),
+            egui::Event::PointerButton {
+                pos: view.center(),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    app.open_settings();
+    settle(&mut app, &ctx, PORTRAIT, 4);
+    let ok = registry::rect_of("prefs:ok").expect("OK");
+    android_phone_frame(
+        &mut app,
+        &ctx,
+        PORTRAIT,
+        vec![
+            egui::Event::PointerButton {
+                pos: ok.center(),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+            egui::Event::PointerButton {
+                pos: ok.center(),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "OK closes Settings after stale viewport press");
+
+    app.open_settings();
+    settle(&mut app, &ctx, PORTRAIT, 4);
+    let close = registry::rect_of("dialog:close").expect("titlebar close");
+    android_phone_frame(
+        &mut app,
+        &ctx,
+        PORTRAIT,
+        vec![
+            egui::Event::PointerButton {
+                pos: close.center(),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+            egui::Event::PointerButton {
+                pos: close.center(),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "× closes Settings after stale viewport press");
+}
+
+#[test]
 fn settings_modal_scrim_tap_cancels() {
     let ctx = egui::Context::default();
     let mut app = app();

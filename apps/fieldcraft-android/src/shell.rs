@@ -567,6 +567,8 @@ struct Shell {
     startup_frames: u8,
     /// Designs folder as last seen, so a change can remember or forget the save folder.
     seen_designs_folder: Option<String>,
+    /// Last `screen_rect` size, to dismiss a stale keyboard request after rotation.
+    last_screen_size: Option<egui::Vec2>,
 }
 
 /// How often the settings are compared with those written (they are written when they differ).
@@ -633,6 +635,7 @@ impl Shell {
             pending_resume: Some(crashed),
             startup_frames: 0,
             seen_designs_folder: None,
+            last_screen_size: None,
         };
         if let Some((requested, previous)) = &shell.graphics.reverted {
             shell.solve.set_status(format!("Graphics: {requested} failed; using {previous}"), true);
@@ -829,7 +832,11 @@ impl Shell {
     /// The on-screen keyboard follows the app's request for text input, and copied text goes to
     /// the system clipboard.
     fn after_frame(&mut self, ctx: &egui::Context) {
-        let field = ctx.output(|o| o.ime.as_ref().map(|ime| ime.rect));
+        let field = if ctx.egui_wants_keyboard_input() {
+            ctx.output(|o| o.ime.as_ref().map(|ime| ime.rect))
+        } else {
+            None
+        };
         let (taps, now) = ctx.input(|i| (keyboard::taps(&i.events), i.time));
         if let Some(show) = self.keyboard.frame(field, &taps, now) {
             java::show_keyboard(show);
@@ -950,6 +957,13 @@ impl eframe::App for Shell {
         let ppp = ctx.pixels_per_point();
         let height = raw.screen_rect.map_or(0.0, |r| r.height() * ppp);
         raw.safe_area_insets = Some(self.insets.safe_area(ppp, height));
+        if let Some(r) = raw.screen_rect {
+            let size = r.size();
+            if self.last_screen_size.is_some_and(|prev| (prev - size).length_sq() > 1.0) {
+                self.keyboard.closed();
+            }
+            self.last_screen_size = Some(size);
+        }
         for event in &mut raw.events {
             // The system's Back is Escape: it closes the menu, dialog or tool that is open, as
             // Escape does, and does nothing when nothing is (the app stays where it is).

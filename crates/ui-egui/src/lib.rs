@@ -3148,7 +3148,7 @@ impl ModelApp {
         settings::show(self, ui.ctx());
         updates::show(self, ui.ctx());
         #[cfg(not(target_arch = "wasm32"))]
-        if !self.capturing {
+        if !self.capturing && !(self.phone.active() && self.settings.open) {
             self.with_panels(|app, panels| panels.show_desktop_windows(app, ui.ctx()));
         }
         let native_commands = self.with_panels(|_, panels| panels.drain_commands()).unwrap_or_default();
