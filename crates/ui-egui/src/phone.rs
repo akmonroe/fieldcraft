@@ -202,7 +202,7 @@ pub(crate) fn shell(app: &mut ModelApp, ui: &mut egui::Ui) {
     }
     let mut viewport_ui = ui.new_child(egui::UiBuilder::new().id_salt("fc_phone_view").max_rect(frame.view));
     viewport::show(app, &mut viewport_ui);
-    if frame.bar.is_positive() {
+    if frame.bar.is_positive() && !chrome_blocked(app) {
         workspace_bar(app, ui, &frame);
     }
     if chrome_blocked(app) {

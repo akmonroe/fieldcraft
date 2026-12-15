@@ -20,23 +20,42 @@ fn app() -> ModelApp {
     })
 }
 
-fn phone_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, events: Vec<egui::Event>) {
-    if !app.phone.on {
-        set_phone_layout(app, true, false);
-    }
+fn phone_raw(screen: egui::Vec2, events: Vec<egui::Event>) -> egui::RawInput {
     let safe = egui::SafeAreaInsets(egui::epaint::MarginF32 {
         left: 0.0,
         right: 0.0,
         top: STATUS_TOP,
         bottom: 0.0,
     });
-    let raw = egui::RawInput {
+    egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, screen)),
         safe_area_insets: Some(safe),
         focused: true,
         events,
         ..Default::default()
-    };
+    }
+}
+
+fn phone_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, events: Vec<egui::Event>) {
+    if !app.phone.on {
+        set_phone_layout(app, true, false);
+    }
+    let mut raw = phone_raw(screen, events);
+    let mut out = ctx.run_ui(raw, |ui| {
+        app.logic(ui.ctx());
+        app.ui(ui);
+    });
+    out.textures_delta.clear();
+}
+
+/// Like FieldCraft Android `raw_input_hook` before egui runs the frame.
+fn android_phone_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, events: Vec<egui::Event>) {
+    if !app.phone.on {
+        set_phone_layout(app, true, false);
+    }
+    let mut raw = phone_raw(screen, events);
+    solidcraft_ui_kit::window_chrome::collapse_pointer_motion(ctx, &mut raw);
+    solidcraft_ui_kit::window_chrome::release_stale_input(ctx, &mut raw);
     let mut out = ctx.run_ui(raw, |ui| {
         app.logic(ui.ctx());
         app.ui(ui);
@@ -176,6 +195,46 @@ fn settings_cancel_works_with_touch_events() {
     touch_tap_at(&mut app, &ctx, PORTRAIT, cancel.center());
     settle(&mut app, &ctx, PORTRAIT, 2);
     assert!(!app.settings.open, "touch path closes Settings");
+}
+
+#[test]
+fn settings_cancel_after_stale_primary_press() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    settle(&mut app, &ctx, PORTRAIT, 3);
+    let view = app.phone.frame.expect("frame").view;
+    let press = egui::Event::PointerButton {
+        pos: view.center(),
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    };
+    android_phone_frame(&mut app, &ctx, PORTRAIT, vec![egui::Event::PointerMoved(view.center()), press]);
+    app.open_settings();
+    settle(&mut app, &ctx, PORTRAIT, 3);
+    let cancel = registry::rect_of("prefs:cancel").expect("Cancel is drawn");
+    android_phone_frame(
+        &mut app,
+        &ctx,
+        PORTRAIT,
+        vec![
+            egui::Event::PointerButton {
+                pos: cancel.center(),
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+            egui::Event::PointerButton {
+                pos: cancel.center(),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "stale viewport press must not block Settings taps");
 }
 
 #[test]

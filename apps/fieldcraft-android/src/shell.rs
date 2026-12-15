@@ -967,10 +967,10 @@ impl eframe::App for Shell {
             raw.events.push(egui::Event::Paste(text));
         }
         window_chrome::collapse_pointer_motion(ctx, raw);
-        let frame = self.pointers.take();
-        let pen_touches = self.solve.pointers.pen_touch_ids(&frame, &raw.events);
-        window_chrome::release_stale_input_with_tracked_buttons_and_pen_touches(ctx, raw, &pen_touches);
-        self.solve.raw_input_hook_with_pointers(ctx, raw, frame);
+        // Same order as SolidCraft Android: release presses the OS or a lost gesture kept, then
+        // the platform pointer frame (tracked-button recovery is for the web IME focus dance).
+        window_chrome::release_stale_input(ctx, raw);
+        self.solve.raw_input_hook_with_pointers(ctx, raw, self.pointers.take());
         if std::env::var_os("FIELDCRAFT_ANDROID_INPUT_DEBUG").is_some() && self.solve.settings_open() {
             let pos = raw.events.iter().rev().find_map(|e| match e {
                 egui::Event::PointerButton { pos, .. } | egui::Event::PointerMoved(pos) | egui::Event::Touch { pos, .. } => Some(*pos),

@@ -572,6 +572,7 @@ public final class FieldCraftActivity extends NativeActivity {
      */
     private static final class TextInput extends View {
         boolean composing;
+        String composingText = "";
 
         TextInput(Context context) {
             super(context);
@@ -609,21 +610,27 @@ public final class FieldCraftActivity extends NativeActivity {
         @Override
         public boolean commitText(CharSequence text, int newCursorPosition) {
             view.composing = false;
+            view.composingText = "";
             typed("commit", "text", text.toString());
             return true;
         }
 
         @Override
         public boolean setComposingText(CharSequence text, int newCursorPosition) {
+            view.composingText = text.toString();
             view.composing = text.length() > 0;
-            typed("compose", "text", text.toString());
+            typed("compose", "text", view.composingText);
             return true;
         }
 
         @Override
         public boolean finishComposingText() {
-            // The composed text stays as it is shown: it becomes the committed text.
+            // adb input text and some IMEs end composition without commitText; flush what was shown.
+            if (view.composing && !view.composingText.isEmpty()) {
+                typed("commit", "text", view.composingText);
+            }
             view.composing = false;
+            view.composingText = "";
             return true;
         }
 
