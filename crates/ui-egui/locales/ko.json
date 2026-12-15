@@ -1,6 +1,7 @@
 {
   "ui.activate": "활성으로 지정",
   "ui.active_component": "활성 컴포넌트",
+  "ui.clear": "지우기",
   "ui.collapse": "접기",
   "ui.expand": "펼치기",
   "ui.hide": "숨기기",
