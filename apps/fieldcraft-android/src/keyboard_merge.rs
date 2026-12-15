@@ -48,6 +48,21 @@ mod tests {
     }
 
     #[test]
+    fn compose_text_is_committed_when_flushed_as_commit() {
+        let mut composing = false;
+        let mut raw = RawInput::default();
+        merge_typed(&mut raw, Typed::Compose { text: "abc12".into() }, Modifiers::NONE, &mut composing);
+        assert!(composing);
+        merge_typed(&mut raw, Typed::Commit { text: "abc12".into() }, Modifiers::NONE, &mut composing);
+        assert!(!composing);
+        let ime: Vec<_> = raw.events.iter().filter_map(|e| match e {
+            Event::Ime(egui::ImeEvent::Commit(s)) => Some(s.as_str()),
+            _ => None,
+        }).collect();
+        assert_eq!(ime, vec!["abc12"]);
+    }
+
+    #[test]
     fn ime_commit_after_compose_strips_winit_dup_only() {
         let mut composing = false;
         let mut raw = RawInput::default();

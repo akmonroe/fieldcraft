@@ -161,6 +161,7 @@ impl ModelApp {
             spacemouse,
             spacemouse_unsaved: _,
             phone: _,
+            pointers: _,
         } = self;
         ui.document_replaced(tab);
         *dialog = None;

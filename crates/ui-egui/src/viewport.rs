@@ -80,16 +80,23 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui) {
     #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
     crate::spacemouse::menu(app, ui);
     app.apply_reframe();
-    let response = ui.allocate_rect(rect, Sense::click_and_drag());
-    let boxing = !external && app.pick.box_mode && app.pick.filter.boxes();
-    if !external {
+    // Kit modals (Settings on a phone) must receive taps: a full-screen drag target under them
+    // can keep a stale press and swallow touches on Android (viewport navigation is desktop-first).
+    let chrome_modal = cfg!(target_os = "android") && crate::phone::chrome_blocked(app);
+    let sense = if chrome_modal { Sense::hover() } else { Sense::click_and_drag() };
+    let response = ui.allocate_rect(rect, sense);
+    let boxing = !external && !chrome_modal && app.pick.box_mode && app.pick.filter.boxes();
+    if !external && !chrome_modal {
         node_drag(app, ui, &response, boxing);
     }
-    navigate(app, ui, &response, rect, boxing);
-    if boxing && app.viewport.drag.is_none() {
+    if !chrome_modal {
+        navigate(app, ui, &response, rect, boxing);
+    }
+    if !chrome_modal && boxing && app.viewport.drag.is_none() {
         box_drag(app, ui, &response);
     }
-    if !external
+    if !chrome_modal
+        && !external
         && response.clicked()
         && let Some(at) = response.interact_pointer_pos()
     {

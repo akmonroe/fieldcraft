@@ -53,7 +53,8 @@ pub mod monitor;
 pub mod navigation;
 pub mod node_move;
 pub mod orbit;
-pub mod phone;
+pub mod input_sources;
+mod phone;
 #[cfg(feature = "assistant")]
 pub mod agent_chat;
 #[cfg(feature = "assistant")]
@@ -735,6 +736,8 @@ pub struct ModelApp {
     spacemouse_unsaved: bool,
     /// Phone-sized window layout (Android; [`phone`]).
     pub phone: phone::State,
+    /// Raw pointer metadata from the platform (Android / future web PointerEvents).
+    pub pointers: input_sources::Pointers,
     #[cfg(feature = "assistant")]
     pub blur: solidcraft_ui_kit::blur::State,
     #[cfg(feature = "assistant")]
@@ -936,6 +939,7 @@ impl ModelApp {
             spacemouse: None,
             spacemouse_unsaved: false,
             phone: phone::State::default(),
+            pointers: input_sources::Pointers::default(),
             #[cfg(feature = "assistant")]
             blur: Default::default(),
             #[cfg(feature = "assistant")]
@@ -3063,9 +3067,29 @@ impl ModelApp {
     /// the same frame as a click, but a drag needs frames between its moves), keys up to their
     /// release. First, a press the OS took for a window move or resize is released where it
     /// began (the OS may keep that release from the app, X11; see the kit's window chrome).
+    /// Android and other hosts that supply a platform [`input_sources::PointerFrame`]: keep pen
+    /// touches paired with their mirrored egui touches during stale-input recovery, then inject
+    /// synthetic control-channel events. SolidCraft's Pencil mode filter is not used here.
+    pub fn raw_input_hook_with_pointers(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput, input: input_sources::PointerFrame) {
+        let _ = self.pointers.begin_frame(input, &raw.events);
+        titlebar::release_press_taken_by_os(ctx, raw);
+        self.driven = !self.synthetic.is_empty();
+        if self.synthetic.is_empty() {
+            return;
+        }
+        self.inject_synthetic_pointer(raw);
+    }
+
     pub fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         titlebar::release_press_taken_by_os(ctx, raw);
         self.driven = !self.synthetic.is_empty();
+        if self.synthetic.is_empty() {
+            return;
+        }
+        self.inject_synthetic_pointer(raw);
+    }
+
+    fn inject_synthetic_pointer(&mut self, raw: &mut egui::RawInput) {
         let Some(first) = self.synthetic.first() else { return };
         let n = match first {
             egui::Event::PointerMoved(_) | egui::Event::PointerButton { .. } | egui::Event::MouseWheel { .. } => 1,

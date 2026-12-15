@@ -531,6 +531,8 @@ struct Shell {
     keyboard: Visibility,
     /// Text being composed on the on-screen keyboard.
     composing: bool,
+    /// The last IME composing preview, committed when the keyboard hides if still composing.
+    compose_pending: String,
     insets: Insets,
     pointers: Pointers,
     ctx: egui::Context,
@@ -609,6 +611,7 @@ impl Shell {
             docs,
             keyboard: Visibility::default(),
             composing: false,
+            compose_pending: String::new(),
             insets: Insets::default(),
             pointers: Pointers::default(),
             ctx: cc.egui_ctx.clone(),
@@ -675,13 +678,29 @@ impl Shell {
                     Ok(insets) => {
                         if self.insets.keyboard_up() && !insets.keyboard_up() {
                             self.keyboard.closed();
+                            if self.composing && !self.compose_pending.is_empty() {
+                                crate::keyboard_merge::merge_typed(
+                                    raw,
+                                    Typed::Commit { text: self.compose_pending.clone() },
+                                    modifiers,
+                                    &mut self.composing,
+                                );
+                                self.compose_pending.clear();
+                            }
                         }
                         self.insets = insets;
                     }
                     Err(e) => log::warn!("Android: insets that don't read: {e}"),
                 },
                 Some("typed") => match event.get("typed").cloned().map(serde_json::from_value::<Typed>) {
-                    Some(Ok(typed)) => crate::keyboard_merge::merge_typed(raw, typed, modifiers, &mut self.composing),
+                    Some(Ok(typed)) => {
+                        if let Typed::Compose { text } = &typed {
+                            self.compose_pending = text.clone();
+                        } else if matches!(typed, Typed::Commit { .. }) {
+                            self.compose_pending.clear();
+                        }
+                        crate::keyboard_merge::merge_typed(raw, typed, modifiers, &mut self.composing);
+                    }
                     _ => log::warn!("Android: typing that doesn't read"),
                 },
                 Some("picked") => {
@@ -948,9 +967,27 @@ impl eframe::App for Shell {
             raw.events.push(egui::Event::Paste(text));
         }
         window_chrome::collapse_pointer_motion(ctx, raw);
-        window_chrome::release_stale_input(ctx, raw);
-        self.pointers.take();
-        self.solve.raw_input_hook(ctx, raw);
+        let frame = self.pointers.take();
+        let pen_touches = self.solve.pointers.pen_touch_ids(&frame, &raw.events);
+        window_chrome::release_stale_input_with_tracked_buttons_and_pen_touches(ctx, raw, &pen_touches);
+        self.solve.raw_input_hook_with_pointers(ctx, raw, frame);
+        if std::env::var_os("FIELDCRAFT_ANDROID_INPUT_DEBUG").is_some() && self.solve.settings.open {
+            let pos = raw.events.iter().rev().find_map(|e| match e {
+                egui::Event::PointerButton { pos, .. } | egui::Event::PointerMoved(pos) | egui::Event::Touch { pos, .. } => Some(*pos),
+                _ => None,
+            });
+            if let Some(p) = pos {
+                let layer = ctx.layer_id_at(p);
+                let modal = ctx.memory(|m| m.top_modal_layer());
+                log::info!(
+                    "Android input debug: pointer {:?} layer {:?} top_modal {:?} settings={}",
+                    p,
+                    layer,
+                    modal,
+                    self.solve.settings.open
+                );
+            }
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {

@@ -54,6 +54,48 @@ fn settle(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, n: usize)
     }
 }
 
+/// Like a real Android frame: Touch plus mirrored primary pointer events (egui-winit).
+fn touch_tap_at(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, at: egui::Pos2) {
+    let touch = |pressed| {
+        if pressed {
+            vec![
+                egui::Event::Touch {
+                    device_id: egui::TouchDeviceId(0),
+                    id: egui::TouchId(1),
+                    phase: egui::TouchPhase::Start,
+                    pos: at,
+                    force: None,
+                },
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]
+        } else {
+            vec![
+                egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                },
+                egui::Event::Touch {
+                    device_id: egui::TouchDeviceId(0),
+                    id: egui::TouchId(1),
+                    phase: egui::TouchPhase::End,
+                    pos: at,
+                    force: None,
+                },
+            ]
+        }
+    };
+    phone_frame(app, ctx, screen, touch(true));
+    phone_frame(app, ctx, screen, touch(false));
+}
+
 fn click_at(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, at: egui::Pos2) {
     let press = |pressed| {
         egui::Event::PointerButton {
@@ -121,6 +163,19 @@ fn settings_survives_portrait_landscape_portrait() {
     click_at(&mut app, &ctx, PORTRAIT, cancel_center());
     settle(&mut app, &ctx, PORTRAIT, 2);
     assert!(!app.settings.open, "portrait again");
+}
+
+#[test]
+fn settings_cancel_works_with_touch_events() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    app.open_settings();
+    settle(&mut app, &ctx, PORTRAIT, 4);
+    let cancel = registry::rect_of("prefs:cancel").expect("Cancel is drawn");
+    touch_tap_at(&mut app, &ctx, PORTRAIT, cancel.center());
+    settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "touch path closes Settings");
 }
 
 #[test]

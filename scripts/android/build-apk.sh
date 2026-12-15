@@ -96,12 +96,17 @@ for abi in "${abis[@]}"; do
     # 16 KiB pages (Android 15 devices may have them) and the library's own name for the loader.
     # Many codegen units and less debuginfo lower peak rustc RSS on cross builds.
     export "CARGO_TARGET_${triple_env}_RUSTFLAGS=-C codegen-units=128 -C debuginfo=1 -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libfieldcraft_android.so"
-    echo "Building libfieldcraft_android.so for $abi ($target, $profile)"
+    echo "Cleaning and building libfieldcraft_android.so for $abi ($target, $profile)"
+    (cd "$root" && cargo clean -p fieldcraft-android -p fieldcraft-ui-egui >/dev/null)
     features=()
     [ "$test_build" = 1 ] && features=(--features control)
     (cd "$root" && cargo build --locked --profile "$profile" --target "$target" -p fieldcraft-android "${features[@]}")
     built="$root/target/$target/$profile_dir/libfieldcraft_android.so"
     need "$built"
+    if ! strings "$built" | rg -Fq "$version"; then
+        echo "build-apk.sh: $built does not embed version $version (stale native build?)" >&2
+        exit 1
+    fi
     mkdir -p "$stage/lib/$abi" "$out/symbols/$abi"
     cp "$built" "$out/symbols/$abi/libfieldcraft_android.so"
     # The APK's copy keeps its symbol table (crash reports name functions) without debug info.
