@@ -54,7 +54,7 @@ pub mod navigation;
 pub mod node_move;
 pub mod orbit;
 pub mod input_sources;
-mod phone;
+pub mod phone;
 #[cfg(feature = "assistant")]
 pub mod agent_chat;
 #[cfg(feature = "assistant")]
@@ -3070,6 +3070,10 @@ impl ModelApp {
     /// Android and other hosts that supply a platform [`input_sources::PointerFrame`]: keep pen
     /// touches paired with their mirrored egui touches during stale-input recovery, then inject
     /// synthetic control-channel events. SolidCraft's Pencil mode filter is not used here.
+    pub fn settings_open(&self) -> bool {
+        self.settings.open
+    }
+
     pub fn raw_input_hook_with_pointers(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput, input: input_sources::PointerFrame) {
         let _ = self.pointers.begin_frame(input, &raw.events);
         titlebar::release_press_taken_by_os(ctx, raw);

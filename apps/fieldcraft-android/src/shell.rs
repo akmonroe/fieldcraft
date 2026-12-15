@@ -971,7 +971,7 @@ impl eframe::App for Shell {
         let pen_touches = self.solve.pointers.pen_touch_ids(&frame, &raw.events);
         window_chrome::release_stale_input_with_tracked_buttons_and_pen_touches(ctx, raw, &pen_touches);
         self.solve.raw_input_hook_with_pointers(ctx, raw, frame);
-        if std::env::var_os("FIELDCRAFT_ANDROID_INPUT_DEBUG").is_some() && self.solve.settings.open {
+        if std::env::var_os("FIELDCRAFT_ANDROID_INPUT_DEBUG").is_some() && self.solve.settings_open() {
             let pos = raw.events.iter().rev().find_map(|e| match e {
                 egui::Event::PointerButton { pos, .. } | egui::Event::PointerMoved(pos) | egui::Event::Touch { pos, .. } => Some(*pos),
                 _ => None,
@@ -984,7 +984,7 @@ impl eframe::App for Shell {
                     p,
                     layer,
                     modal,
-                    self.solve.settings.open
+                    self.solve.settings_open()
                 );
             }
         }
