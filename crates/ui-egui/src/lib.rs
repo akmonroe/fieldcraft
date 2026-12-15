@@ -814,6 +814,13 @@ impl ModelApp {
         self.prefs.ui_scale
     }
 
+    /// After a resize or a graphics device error, upload the scene to the GPU again.
+    pub fn clear_viewport_gpu_upload_cache(&mut self) {
+        self.viewport.uploaded = None;
+        self.viewport.symbols_uploaded = None;
+        self.viewport.overlay_uploaded = None;
+    }
+
     pub fn new(mut session: Session) -> ModelApp {
         // The window's own model: its commands count as clicks unless said otherwise.
         session.origin.get_or_insert(fieldcraft_engine::usage::Origin::Ui);
@@ -1593,6 +1600,8 @@ impl ModelApp {
     fn show_gpu_errors(&mut self) {
         let error = self.viewport.gpu_errors.lock().ok().and_then(|mut e| e.take());
         if let Some(e) = error {
+            self.clear_viewport_gpu_upload_cache();
+            self.viewport.gpu = None;
             self.status = Some(Status { text: format!("Graphics: {e}"), error: true, at: self.now });
         }
     }

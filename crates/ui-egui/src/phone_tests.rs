@@ -1,0 +1,138 @@
+//! Phone chrome and modal touch: edge controls must not sit above kit windows.
+
+use fieldcraft_engine::Session;
+use solidcraft_ui_registry as registry;
+
+use super::*;
+use crate::files::{PrefsStore, Services};
+
+const PORTRAIT: egui::Vec2 = egui::vec2(400.0, 800.0);
+const LANDSCAPE: egui::Vec2 = egui::vec2(800.0, 400.0);
+const STATUS_TOP: f32 = 28.0;
+
+fn app() -> ModelApp {
+    let dir = std::env::temp_dir().join(format!("fieldcraft-phone-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    ModelApp::new(Session::default()).with_services(Services {
+        prefs: Some(PrefsStore::file(dir.join("prefs.json"))),
+        ..Default::default()
+    })
+}
+
+fn phone_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, events: Vec<egui::Event>) {
+    if !app.phone.on {
+        set_phone_layout(app, true, false);
+    }
+    let safe = egui::SafeAreaInsets(egui::epaint::MarginF32 {
+        left: 0.0,
+        right: 0.0,
+        top: STATUS_TOP,
+        bottom: 0.0,
+    });
+    let raw = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, screen)),
+        safe_area_insets: Some(safe),
+        focused: true,
+        events,
+        ..Default::default()
+    };
+    let mut out = ctx.run_ui(raw, |ui| {
+        app.logic(ui.ctx());
+        app.ui(ui);
+    });
+    out.textures_delta.clear();
+}
+
+fn enable_phone(app: &mut ModelApp) {
+    set_phone_layout(app, true, false);
+}
+
+fn settle(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, n: usize) {
+    for _ in 0..n {
+        phone_frame(app, ctx, screen, Vec::new());
+    }
+}
+
+fn click_at(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, at: egui::Pos2) {
+    let press = |pressed| {
+        egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    };
+    phone_frame(app, ctx, screen, vec![press(true), press(false)]);
+}
+
+#[test]
+fn chrome_blocked_closes_the_drawer_and_settings_buttons_work() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    open(&mut app, Drawer::Browser);
+    settle(&mut app, &ctx, PORTRAIT, 4);
+    assert!(app.phone.open.is_some());
+    app.open_settings();
+    settle(&mut app, &ctx, PORTRAIT, 3);
+    assert!(app.phone.open.is_none(), "modals close the drawer");
+    assert!(chrome_blocked(&app));
+    let cancel = registry::rect_of("prefs:cancel").expect("Cancel is drawn");
+    click_at(&mut app, &ctx, PORTRAIT, cancel.center());
+    settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "Cancel closes Settings in portrait with phone chrome");
+}
+
+#[test]
+fn drawer_scrim_tap_closes() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    open(&mut app, Drawer::Browser);
+    settle(&mut app, &ctx, PORTRAIT, 5);
+    let frame = app.phone.frame.expect("frame");
+    let outside = egui::pos2(frame.domain.right() - 8.0, frame.domain.center().y);
+    click_at(&mut app, &ctx, PORTRAIT, outside);
+    settle(&mut app, &ctx, PORTRAIT, 4);
+    assert!(app.phone.open.is_none(), "scrim tap closes the drawer");
+}
+
+#[test]
+fn settings_survives_portrait_landscape_portrait() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    app.open_settings();
+    settle(&mut app, &ctx, PORTRAIT, 3);
+    let cancel_center = || registry::rect_of("prefs:cancel").expect("Cancel").center();
+    click_at(&mut app, &ctx, PORTRAIT, cancel_center());
+    settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "portrait Cancel");
+
+    app.open_settings();
+    settle(&mut app, &ctx, LANDSCAPE, 3);
+    click_at(&mut app, &ctx, LANDSCAPE, cancel_center());
+    settle(&mut app, &ctx, LANDSCAPE, 2);
+    assert!(!app.settings.open, "landscape Cancel");
+
+    app.open_settings();
+    settle(&mut app, &ctx, PORTRAIT, 3);
+    click_at(&mut app, &ctx, PORTRAIT, cancel_center());
+    settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "portrait again");
+}
+
+#[test]
+fn report_respects_the_status_bar_inset() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    app.report_bug(None);
+    settle(&mut app, &ctx, PORTRAIT, 4);
+    assert!(
+        ctx.content_rect().top() >= STATUS_TOP - 1.0,
+        "safe-area insets should shrink the content below the status bar (got top {})",
+        ctx.content_rect().top()
+    );
+}

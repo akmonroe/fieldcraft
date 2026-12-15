@@ -292,7 +292,7 @@ pub fn assistant_clear_finished() {
 /// Java.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_tangencylabs_fieldcraft_FieldCraftActivity_nativeWake(_env: *mut jni::sys::JNIEnv, _class: jni::sys::jclass) {
+pub extern "system" fn Java_io_github_akmonroe_fieldcraft_FieldCraftActivity_nativeWake(_env: *mut jni::sys::JNIEnv, _class: jni::sys::jclass) {
     let _ = std::panic::catch_unwind(|| {
         craft_android::assistant::wake_logic();
         if let Some(ctx) = WAKE.get() {
@@ -304,7 +304,7 @@ pub extern "system" fn Java_io_tangencylabs_fieldcraft_FieldCraftActivity_native
 /// Notification Stop: set the cancel flag and wake a logic pass while the Activity is stopped.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_tangencylabs_fieldcraft_FieldCraftActivity_nativeAssistantStop(_env: *mut jni::sys::JNIEnv, _class: jni::sys::jclass) {
+pub extern "system" fn Java_io_github_akmonroe_fieldcraft_FieldCraftActivity_nativeAssistantStop(_env: *mut jni::sys::JNIEnv, _class: jni::sys::jclass) {
     let _ = std::panic::catch_unwind(|| {
         craft_android::assistant::request_stop();
     });
@@ -313,7 +313,7 @@ pub extern "system" fn Java_io_tangencylabs_fieldcraft_FieldCraftActivity_native
 /// Approval Allow/Deny from the shade.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_io_tangencylabs_fieldcraft_FieldCraftActivity_nativeAssistantApproval(
+pub extern "system" fn Java_io_github_akmonroe_fieldcraft_FieldCraftActivity_nativeAssistantApproval(
     _env: *mut jni::sys::JNIEnv,
     _class: jni::sys::jclass,
     id: jni::sys::jlong,

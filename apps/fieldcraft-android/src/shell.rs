@@ -129,10 +129,10 @@ pub fn run(app: AndroidApp) {
     let options = eframe::NativeOptions {
         android_app: Some(app.clone()),
         persistence_path: Some(settings.join("app.ron")),
-        // The window's pass (egui's) has no depth and one sample: the viewport draws its scene
-        // offscreen with its own, as on the desktop.
-        depth_buffer: 0,
-        stencil_buffer: 0,
+        // The viewport paints in egui's wgpu pass; it needs the same depth attachment as
+        // `fc_tris` (`Depth24Plus`). MSAA stays at one sample on Android.
+        depth_buffer: DEPTH_BITS,
+        stencil_buffer: STENCIL_BITS,
         multisampling: 1,
         wgpu_options: wgpu_options(backends(&start.record.tried)),
         #[cfg(feature = "assistant")]
@@ -599,6 +599,7 @@ impl Shell {
         }
         let gpu = cc.wgpu_render_state.as_ref().map(|rs| {
             solve.set_wgpu(rs, DEPTH_BITS, 1, &cc.egui_ctx);
+            solve.clear_viewport_gpu_upload_cache();
             fieldcraft_ui_egui::register_picture_drawer();
             GpuSetup { rs: rs.clone(), depth_bits: DEPTH_BITS, samples: 1, supported: vec![1] }
         });
@@ -680,7 +681,12 @@ impl Shell {
                     Err(e) => log::warn!("Android: insets that don't read: {e}"),
                 },
                 Some("typed") => match event.get("typed").cloned().map(serde_json::from_value::<Typed>) {
-                    Some(Ok(typed)) => raw.events.extend(keyboard::events(typed, modifiers, &mut self.composing)),
+                    Some(Ok(typed)) => {
+                        raw.events.extend(keyboard::events(typed, modifiers, &mut self.composing));
+                        // The IME path commits through `typed` events; winit also forwards
+                        // `Event::Text` for the same keys — keep one source.
+                        raw.events.retain(|e| !matches!(e, egui::Event::Text(_)));
+                    }
                     _ => log::warn!("Android: typing that doesn't read"),
                 },
                 Some("picked") => {
@@ -917,6 +923,10 @@ impl eframe::App for Shell {
 
     fn repaint_on_window_event(&mut self, event: &winit::event::WindowEvent) -> Option<bool> {
         self.pointers.note(event, self.ctx.pixels_per_point());
+        if matches!(event, winit::event::WindowEvent::Resized(_) | winit::event::WindowEvent::ScaleFactorChanged { .. }) {
+            self.solve.clear_viewport_gpu_upload_cache();
+            self.ctx.request_repaint();
+        }
         None
     }
 
@@ -985,6 +995,10 @@ impl eframe::App for Shell {
     /// since Android may end it there without another word.
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         self.write_prefs(storage, true);
+        // Headless pictures must not need a visible surface while Suspended; the viewport falls
+        // back to the CPU rasterizer until the window is back.
+        self.solve.clear_viewport_gpu_upload_cache();
+        self.solve.viewport.gpu = None;
         // Android ends apps in the background without notice: that is no crash to report.
         fieldcraft_engine::crash::background(true);
         self.away = true;

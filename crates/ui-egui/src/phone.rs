@@ -6,6 +6,7 @@ use egui::{Color32, Pos2, Rect, Sense, pos2, vec2};
 use fieldcraft_engine::catalogue::Workspace;
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit as kit;
+use crate::icons;
 use crate::ModelApp;
 use crate::browser;
 use crate::context;
@@ -33,6 +34,27 @@ const SLIDE: f32 = 0.18;
 pub(crate) enum Drawer {
     Browser,
     History,
+}
+
+impl Drawer {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Browser => "Model browser",
+            Self::History => "History",
+        }
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            Self::Browser => "list",
+            Self::History => "timeline_1d",
+        }
+    }
+}
+
+/// Settings, reports and other kit modals sit above the phone chrome; edge buttons steal their touches.
+pub(crate) fn chrome_blocked(app: &ModelApp) -> bool {
+    app.settings.open || app.prompt.is_some() || app.dialog.is_some()
 }
 
 #[derive(Default)]
@@ -161,7 +183,7 @@ fn slide(ctx: &egui::Context, shown: Option<Drawer>, open: bool) -> f32 {
 fn prepare(app: &mut ModelApp, ctx: &egui::Context, domain: Rect) -> Frame {
     let frame = Frame::new(domain, app.phone.keyboard);
     app.phone.frame = Some(frame);
-  let menu_open = egui::Popup::is_any_open(ctx) || app.ui.menu.is_some() || app.prompt.is_some() || app.settings.open;
+    let menu_open = egui::Popup::is_any_open(ctx) || app.ui.menu.is_some() || chrome_blocked(app);
     if app.phone.open.is_some() && !menu_open && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
         ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         close(app);
@@ -188,8 +210,14 @@ pub(crate) fn shell(app: &mut ModelApp, ui: &mut egui::Ui) {
     if frame.bar.is_positive() {
         workspace_bar(app, ui, &frame);
     }
-    edge_buttons(app, ui.ctx(), &frame);
-    drawer(app, ui.ctx(), &frame);
+    if chrome_blocked(app) {
+        if app.phone.open.is_some() {
+            close(app);
+        }
+    } else {
+        edge_buttons(app, ui.ctx(), &frame);
+        drawer(app, ui.ctx(), &frame);
+    }
     palette::popup(app, ui.ctx());
     files::show(app, ui.ctx());
     report::show(app, ui.ctx());
@@ -238,27 +266,17 @@ fn edge_buttons(app: &mut ModelApp, ctx: &egui::Context, frame: &Frame) {
     let column = frame.edge_buttons(drawers.len());
     let gap = Tokens::get().space_4;
     let mut clicked = None;
-    egui::Area::new(egui::Id::new("fc_phone_edge"))
+    kit::Container::new(ctx, kit::Surface::Navigation)
+        .area(egui::Id::unique("fc_phone_edge"))
         .fixed_pos(column.min)
-        .order(egui::Order::Foreground)
+        .constrain(false)
         .show(ctx, |ui| {
             ui.set_min_size(column.size());
             for (i, drawer) in drawers.iter().enumerate() {
                 let rect = Rect::from_min_size(column.min + vec2(0.0, i as f32 * (TARGET + gap)), vec2(TARGET, TARGET));
-                let title = match drawer {
-                    Drawer::Browser => "Model browser",
-                    Drawer::History => "History",
-                };
-                let on = app.phone.open == Some(*drawer);
-                let resp = ui.interact(rect, ui.id().with(i), Sense::click());
-                let circle = rect.shrink(Tokens::get().space_3);
-                let fill = if on { Tokens::get().selected_bg } else { Tokens::get().panel };
-                ui.painter().circle_filled(circle.center(), circle.width() * 0.5, fill);
-                ui.painter().text(circle.center(), egui::Align2::CENTER_CENTER, drawer.icon(), egui::FontId::proportional(18.0), Tokens::get().text);
-                if resp.clicked() {
+                if round_button(ui, rect, *drawer, app.phone.open == Some(*drawer)).clicked() {
                     clicked = Some(*drawer);
                 }
-                resp.on_hover_text(title);
             }
         });
     if let Some(drawer) = clicked {
@@ -266,53 +284,85 @@ fn edge_buttons(app: &mut ModelApp, ctx: &egui::Context, frame: &Frame) {
     }
 }
 
-impl Drawer {
-    fn icon(self) -> &'static str {
-        match self {
-            Self::Browser => "☰",
-            Self::History => "⏱",
-        }
-    }
+/// A round edge button with a kit icon (glyphs such as ☰ are missing from the bundled font).
+fn round_button(ui: &mut egui::Ui, rect: Rect, drawer: Drawer, on: bool) -> egui::Response {
+    let t = Tokens::get();
+    let response = ui.interact(rect, ui.scope_id().with(drawer as u8), Sense::click());
+    let circle = rect.shrink(t.space_3);
+    let fill = if on || response.hovered() || response.is_pointer_button_down_on() {
+        if on { t.selected_bg } else { t.hover }
+    } else {
+        t.panel
+    };
+    let painter = ui.painter();
+    painter.circle(circle.center(), circle.width() / 2.0, fill, egui::Stroke::new(1.0, t.border));
+    let icon = Rect::from_center_size(circle.center(), vec2(t.space_24 - t.space_2, t.space_24 - t.space_2));
+    let mut icon_ui = ui.new_child(egui::UiBuilder::new().max_rect(icon));
+    icons::paint(&mut icon_ui, drawer.icon(), icon, icons::Look::Normal);
+    response.on_hover_text(drawer.title())
 }
 
 fn drawer(app: &mut ModelApp, ctx: &egui::Context, frame: &Frame) {
     let Some(shown) = app.phone.shown else { return };
     let open = app.phone.open.is_some();
     let t = slide(ctx, Some(shown), open);
-    if t <= 0.0 {
+    if t <= 0.0 && !open {
         return;
     }
     let travel = frame.travel(shown);
     let away = (1.0 - t) * travel - app.phone.pull.min(travel);
-    let rect = frame.slid(shown, away);
-    let scrim = frame.domain;
-    let scrim_alpha = (t * 0.45 * 255.0) as u8;
-    ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("fc_phone_scrim")))
-        .rect_filled(scrim, 0.0, Color32::from_black_alpha(scrim_alpha));
+    let room = frame.slid(shown, away);
     let tkn = Tokens::get();
-    kit::Container::new(ctx, kit::Surface::Panel)
-        .area(egui::Id::unique("fc_phone_drawer"))
-        .fixed_pos(rect.min)
+    let mut close_now = false;
+    kit::Container::new(ctx, kit::Surface::InputShield)
+        .area(egui::Id::unique("fc_phone_drawer_area"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(frame.domain.min)
         .constrain(false)
         .show(ctx, |ui| {
-            ui.set_min_size(rect.size());
-            ui.painter().rect_filled(ui.max_rect(), tkn.radius_md, tkn.panel);
-            let close_btn = kit::button(ui, "Close", kit::Button::Normal);
-            if close_btn.clicked() {
-                close(app);
+            ui.set_min_size(frame.domain.size());
+            ui.set_clip_rect(frame.domain);
+            let scrim = ui.interact(frame.domain, ui.scope_id().with("scrim"), Sense::click());
+            ui.painter().rect_filled(frame.domain, 0.0, tkn.tab_on_fill_dark.gamma_multiply(0.45 * t));
+            if open && scrim.clicked() {
+                close_now = true;
             }
-            match shown {
-                Drawer::Browser => {
-                    browser::header_title(app, ui);
-                    browser::body(app, ui);
+            let _ = ui.interact(room, ui.scope_id().with("room"), Sense::click());
+            let panel = kit::Container::new(ui.ctx(), kit::Surface::Panel);
+            let fill = panel.frame(ui.ctx(), tkn.panel, kit::frame::Side::Left);
+            kit::Container::paint_panel_frame(ui.painter(), fill, room);
+            let header = Rect::from_min_size(room.min, vec2(room.width(), TARGET));
+            let close_rect = Rect::from_min_size(pos2(header.right() - TARGET, header.top()), vec2(TARGET, TARGET));
+            if ui.interact(close_rect, ui.scope_id().with("close"), Sense::click()).clicked() {
+                close_now = true;
+            }
+            let title = Rect::from_min_max(pos2(room.left() + tkn.space_12, header.top()), pos2(close_rect.left(), header.bottom()));
+            let galley = ui.painter()
+                .layout_no_wrap(shown.title().to_owned(), egui::FontId::proportional(tkn.font_heading), tkn.text);
+            ui.painter()
+                .with_clip_rect(title)
+                .galley(pos2(title.left(), title.center().y - galley.size().y / 2.0), galley, tkn.text);
+            let body = Rect::from_min_max(pos2(room.left(), header.bottom()), room.max).shrink2(vec2(tkn.space_4, 0.0));
+            let mut content = ui.new_child(egui::UiBuilder::new().id_salt(("fc_phone_drawer_body", shown as u8)).max_rect(body));
+            content.set_clip_rect(body.intersect(frame.domain));
+            if open {
+                match shown {
+                    Drawer::Browser => {
+                        browser::header_title(app, &mut content);
+                        browser::body(app, &mut content);
+                    }
+                    Drawer::History => timeline::body(app, &mut content, true),
                 }
-                Drawer::History => timeline::body(app, ui, true),
             }
         });
-    if ctx.input(|i| i.pointer.any_pressed()) {
-        let pos = ctx.input(|i| i.pointer.interact_pos());
-        if pos.is_some_and(|p| !rect.contains(p)) {
-            close(app);
-        }
+    if close_now {
+        close(app);
+    }
+    if t < 1.0 || open {
+        ctx.request_repaint();
     }
 }
+
+#[cfg(test)]
+#[path = "phone_tests.rs"]
+mod tests;
