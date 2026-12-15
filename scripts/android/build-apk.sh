@@ -103,7 +103,7 @@ for abi in "${abis[@]}"; do
     (cd "$root" && cargo build --locked --profile "$profile" --target "$target" -p fieldcraft-android "${features[@]}")
     built="$root/target/$target/$profile_dir/libfieldcraft_android.so"
     need "$built"
-    if ! strings "$built" | rg -Fq "$version"; then
+    if ! strings "$built" | rg -F "$version" >/dev/null; then
         echo "build-apk.sh: $built does not embed version $version (stale native build?)" >&2
         exit 1
     fi
