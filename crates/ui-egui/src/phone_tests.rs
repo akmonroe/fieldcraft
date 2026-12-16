@@ -1,6 +1,7 @@
 //! Phone chrome and modal touch: edge controls must not sit above kit windows.
 
 use fieldcraft_engine::Session;
+use crate::input_sources::{PointerEvent, PointerFrame, Phase, Source};
 use solidcraft_ui_registry as registry;
 
 use super::*;
@@ -50,8 +51,8 @@ fn phone_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, even
     out.textures_delta.clear();
 }
 
-/// Like FieldCraft Android `raw_input_hook` before egui runs the frame.
-fn android_phone_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, events: Vec<egui::Event>) {
+/// FieldCraft Android `raw_input_hook` before egui runs the frame (pointer frame + touch events).
+fn android_shell_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, pointer: PointerFrame, events: Vec<egui::Event>) {
     if !app.phone.on {
         set_phone_layout(app, true, false);
     }
@@ -60,12 +61,18 @@ fn android_phone_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Ve
     if crate::settings::take_settings_stale_press_clear(app) {
         solidcraft_ui_kit::window_chrome::mark_input_stale(ctx);
     }
-    solidcraft_ui_kit::window_chrome::release_stale_input(ctx, &mut raw);
+    let pen_touches = app.pointers.pen_touch_ids(&pointer, &raw.events);
+    solidcraft_ui_kit::window_chrome::release_stale_input_with_tracked_buttons_and_pen_touches(ctx, &mut raw, &pen_touches);
+    app.raw_input_hook_with_pointers(ctx, &mut raw, pointer);
     let mut out = ctx.run_ui(raw, |ui| {
         app.logic(ui.ctx());
         app.ui(ui);
     });
     out.textures_delta.clear();
+}
+
+fn android_phone_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, events: Vec<egui::Event>) {
+    android_shell_frame(app, ctx, screen, PointerFrame::default(), events);
 }
 
 fn enable_phone(app: &mut ModelApp) {
@@ -91,58 +98,63 @@ fn page_handle(index: usize) -> &'static str {
     }
 }
 
-fn android_primary_tap(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, at: egui::Pos2) {
-    let press = |pressed| {
-        egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        }
-    };
-    android_phone_frame(app, ctx, screen, vec![press(true), press(false)]);
+fn touch_egui_events(at: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
+    if pressed {
+        vec![
+            egui::Event::Touch {
+                device_id: egui::TouchDeviceId(0),
+                id: egui::TouchId(1),
+                phase: egui::TouchPhase::Start,
+                pos: at,
+                force: None,
+            },
+            egui::Event::PointerMoved(at),
+            egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]
+    } else {
+        vec![
+            egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+            egui::Event::Touch {
+                device_id: egui::TouchDeviceId(0),
+                id: egui::TouchId(1),
+                phase: egui::TouchPhase::End,
+                pos: at,
+                force: None,
+            },
+        ]
+    }
+}
+
+fn touch_pointer_frame(at: egui::Pos2, down: bool) -> PointerFrame {
+    let phase = if down { Phase::Down } else { Phase::Up };
+    let mut event = PointerEvent::new(Source::Touch, 1, phase, at, 0.0);
+    event.is_primary = true;
+    event.buttons = u16::from(down);
+    event.button = Some(0);
+    let mut frame = PointerFrame::default();
+    frame.push(event);
+    frame
+}
+
+/// Touch tap through the Android shell input path (separate down/up frames, pointer metadata).
+fn android_touch_tap(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, at: egui::Pos2) {
+    android_shell_frame(app, ctx, screen, touch_pointer_frame(at, true), touch_egui_events(at, true));
+    android_shell_frame(app, ctx, screen, touch_pointer_frame(at, false), touch_egui_events(at, false));
 }
 
 /// Like a real Android frame: Touch plus mirrored primary pointer events (egui-winit).
 fn touch_tap_at(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, at: egui::Pos2) {
-    let touch = |pressed| {
-        if pressed {
-            vec![
-                egui::Event::Touch {
-                    device_id: egui::TouchDeviceId(0),
-                    id: egui::TouchId(1),
-                    phase: egui::TouchPhase::Start,
-                    pos: at,
-                    force: None,
-                },
-                egui::Event::PointerMoved(at),
-                egui::Event::PointerButton {
-                    pos: at,
-                    button: egui::PointerButton::Primary,
-                    pressed: true,
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ]
-        } else {
-            vec![
-                egui::Event::PointerButton {
-                    pos: at,
-                    button: egui::PointerButton::Primary,
-                    pressed: false,
-                    modifiers: egui::Modifiers::NONE,
-                },
-                egui::Event::Touch {
-                    device_id: egui::TouchDeviceId(0),
-                    id: egui::TouchId(1),
-                    phase: egui::TouchPhase::End,
-                    pos: at,
-                    force: None,
-                },
-            ]
-        }
-    };
-    phone_frame(app, ctx, screen, touch(true));
-    phone_frame(app, ctx, screen, touch(false));
+    android_touch_tap(app, ctx, screen, at);
 }
 
 fn click_at(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, at: egui::Pos2) {
@@ -244,25 +256,7 @@ fn settings_cancel_after_stale_primary_press() {
     app.open_settings();
     settle(&mut app, &ctx, PORTRAIT, 3);
     let cancel = registry::rect_of("prefs:cancel").expect("Cancel is drawn");
-    android_phone_frame(
-        &mut app,
-        &ctx,
-        PORTRAIT,
-        vec![
-            egui::Event::PointerButton {
-                pos: cancel.center(),
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: egui::Modifiers::NONE,
-            },
-            egui::Event::PointerButton {
-                pos: cancel.center(),
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: egui::Modifiers::NONE,
-            },
-        ],
-    );
+    android_touch_tap(&mut app, &ctx, PORTRAIT, cancel.center());
     settle(&mut app, &ctx, PORTRAIT, 2);
     assert!(!app.settings.open, "stale viewport press must not block Settings taps");
 }
@@ -289,25 +283,7 @@ fn settings_appearance_cancel_after_stale_primary_press() {
         android_phone_frame(&mut app, &ctx, PORTRAIT, Vec::new());
     }
     let cancel = registry::rect_of("prefs:cancel").expect("Cancel is drawn on Appearance");
-    android_phone_frame(
-        &mut app,
-        &ctx,
-        PORTRAIT,
-        vec![
-            egui::Event::PointerButton {
-                pos: cancel.center(),
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: egui::Modifiers::NONE,
-            },
-            egui::Event::PointerButton {
-                pos: cancel.center(),
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: egui::Modifiers::NONE,
-            },
-        ],
-    );
+    android_touch_tap(&mut app, &ctx, PORTRAIT, cancel.center());
     settle(&mut app, &ctx, PORTRAIT, 2);
     assert!(!app.settings.open, "Appearance Cancel after stale viewport press");
 }
@@ -337,25 +313,7 @@ fn settings_appearance_sidebar_after_stale_primary_press() {
     app.open_settings();
     settle(&mut app, &ctx, PORTRAIT, 6);
     let general = registry::rect_of("prefs:page:General").expect("General sidebar row");
-    android_phone_frame(
-        &mut app,
-        &ctx,
-        PORTRAIT,
-        vec![
-            egui::Event::PointerButton {
-                pos: general.center(),
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: egui::Modifiers::NONE,
-            },
-            egui::Event::PointerButton {
-                pos: general.center(),
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: egui::Modifiers::NONE,
-            },
-        ],
-    );
+    android_touch_tap(&mut app, &ctx, PORTRAIT, general.center());
     settle(&mut app, &ctx, PORTRAIT, 3);
     assert_eq!(app.settings.section, 0, "Appearance sidebar General after stale press");
 }
@@ -384,50 +342,14 @@ fn settings_ok_and_close_after_stale_viewport_press() {
     app.open_settings();
     settle(&mut app, &ctx, PORTRAIT, 4);
     let ok = registry::rect_of("prefs:ok").expect("OK");
-    android_phone_frame(
-        &mut app,
-        &ctx,
-        PORTRAIT,
-        vec![
-            egui::Event::PointerButton {
-                pos: ok.center(),
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: egui::Modifiers::NONE,
-            },
-            egui::Event::PointerButton {
-                pos: ok.center(),
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: egui::Modifiers::NONE,
-            },
-        ],
-    );
+    android_touch_tap(&mut app, &ctx, PORTRAIT, ok.center());
     settle(&mut app, &ctx, PORTRAIT, 2);
     assert!(!app.settings.open, "OK closes Settings after stale viewport press");
 
     app.open_settings();
     settle(&mut app, &ctx, PORTRAIT, 4);
     let close = registry::rect_of("dialog:close").expect("titlebar close");
-    android_phone_frame(
-        &mut app,
-        &ctx,
-        PORTRAIT,
-        vec![
-            egui::Event::PointerButton {
-                pos: close.center(),
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: egui::Modifiers::NONE,
-            },
-            egui::Event::PointerButton {
-                pos: close.center(),
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: egui::Modifiers::NONE,
-            },
-        ],
-    );
+    android_touch_tap(&mut app, &ctx, PORTRAIT, close.center());
     settle(&mut app, &ctx, PORTRAIT, 2);
     assert!(!app.settings.open, "× closes Settings after stale viewport press");
 }
@@ -447,6 +369,18 @@ fn settings_modal_scrim_tap_cancels() {
 }
 
 #[test]
+fn phone_workflow_bar_after_portrait_landscape_portrait() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    android_settle(&mut app, &ctx, PORTRAIT, 4);
+    assert!(app.phone.frame.is_some_and(|f| f.bar.is_positive()), "portrait workflow bar");
+    android_settle(&mut app, &ctx, LANDSCAPE, 4);
+    android_settle(&mut app, &ctx, PORTRAIT, 4);
+    assert!(app.phone.frame.is_some_and(|f| f.bar.is_positive()), "workflow bar after rotation");
+}
+
+#[test]
 fn settings_modal_taps_on_every_page() {
     let ctx = egui::Context::default();
     let mut app = app();
@@ -457,7 +391,7 @@ fn settings_modal_taps_on_every_page() {
         app.open_settings();
         android_settle(&mut app, &ctx, PORTRAIT, 8);
         let ok = registry::rect_of("prefs:ok").expect("OK on page {i}");
-        android_primary_tap(&mut app, &ctx, PORTRAIT, ok.center());
+        android_touch_tap(&mut app, &ctx, PORTRAIT, ok.center());
         android_settle(&mut app, &ctx, PORTRAIT, 2);
         assert!(!app.settings.open, "OK should close Settings on page {i} ({})", page_handle(i));
 
@@ -465,7 +399,7 @@ fn settings_modal_taps_on_every_page() {
         app.open_settings();
         android_settle(&mut app, &ctx, PORTRAIT, 8);
         let close = registry::rect_of("dialog:close").expect("× on page {i}");
-        android_primary_tap(&mut app, &ctx, PORTRAIT, close.center());
+        android_touch_tap(&mut app, &ctx, PORTRAIT, close.center());
         android_settle(&mut app, &ctx, PORTRAIT, 2);
         assert!(!app.settings.open, "× should close Settings on page {i}");
 
@@ -475,11 +409,11 @@ fn settings_modal_taps_on_every_page() {
             android_settle(&mut app, &ctx, PORTRAIT, 8);
             let other = (i + 1) % n;
             let row = registry::rect_of(page_handle(other)).expect("sidebar row");
-            android_primary_tap(&mut app, &ctx, PORTRAIT, row.center());
+            android_touch_tap(&mut app, &ctx, PORTRAIT, row.center());
             android_settle(&mut app, &ctx, PORTRAIT, 3);
             assert_eq!(app.settings.section, other, "sidebar from page {i}");
             let cancel = registry::rect_of("prefs:cancel").expect("Cancel");
-            android_primary_tap(&mut app, &ctx, PORTRAIT, cancel.center());
+            android_touch_tap(&mut app, &ctx, PORTRAIT, cancel.center());
             android_settle(&mut app, &ctx, PORTRAIT, 2);
             assert!(!app.settings.open);
         }

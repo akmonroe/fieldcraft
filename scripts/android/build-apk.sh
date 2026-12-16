@@ -110,7 +110,10 @@ for abi in "${abis[@]}"; do
     mkdir -p "$stage/lib/$abi" "$out/symbols/$abi"
     cp "$built" "$out/symbols/$abi/libfieldcraft_android.so"
     # The APK's copy keeps its symbol table (crash reports name functions) without debug info.
-    "$FC_NDK_BIN/llvm-strip" --strip-debug -o "$stage/lib/$abi/libfieldcraft_android.so" "$built"
+    staged="$stage/lib/$abi/libfieldcraft_android.so"
+    "$FC_NDK_BIN/llvm-strip" --strip-debug -o "$staged" "$built"
+    hash="$(sha256sum "$staged" | cut -d' ' -f1)"
+    echo "  $abi libfieldcraft_android.so (in APK, strip-debug): sha256 $hash"
 done
 
 if [ "$lib_only" = 1 ]; then
@@ -191,4 +194,8 @@ if [ "$(stat -c%s "$apk")" -gt 104857600 ]; then
     fi
 fi
 echo "Built $apk ($(du -h "$apk" | cut -f1)), sha256 $whole_hash"
+for abi in "${abis[@]}"; do
+    so_hash="$(unzip -p "$apk" "lib/$abi/libfieldcraft_android.so" | sha256sum | cut -d' ' -f1)"
+    echo "  APK lib/$abi/libfieldcraft_android.so: sha256 $so_hash"
+done
 echo "Package $package, version $version ($version_code), minSdk $FC_ANDROID_MIN_SDK, targetSdk $FC_ANDROID_TARGET_SDK, ABIs ${abis[*]}"

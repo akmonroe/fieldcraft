@@ -82,7 +82,7 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui) {
     app.apply_reframe();
     // Kit modals (Settings on a phone) must receive taps: a full-screen drag target under them
     // can keep a stale press and swallow touches on Android (viewport navigation is desktop-first).
-    let chrome_modal = cfg!(target_os = "android") && crate::phone::chrome_blocked(app);
+    let chrome_modal = app.phone.active() && crate::phone::chrome_blocked(app);
     let sense = if chrome_modal { Sense::hover() } else { Sense::click_and_drag() };
     let response = ui.allocate_rect(rect, sense);
     let boxing = !external && !chrome_modal && app.pick.box_mode && app.pick.filter.boxes();

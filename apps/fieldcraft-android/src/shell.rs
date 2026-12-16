@@ -808,7 +808,8 @@ impl Shell {
         if phone != self.solve.phone.active() {
             log::info!("Android: the {} layout for a window {:.0} by {:.0} dp", if phone { "phone" } else { "tablet" }, window.x, window.y);
         }
-        fieldcraft_ui_egui::phone::set_phone_layout(&mut self.solve, phone, self.insets.keyboard_up());
+        let keyboard = self.insets.keyboard_up() && ctx.egui_wants_keyboard_input();
+        fieldcraft_ui_egui::phone::set_phone_layout(&mut self.solve, phone, keyboard);
     }
 
     /// The safe area as egui takes it, and the strips outside it painted as the app bar is.
@@ -961,6 +962,10 @@ impl eframe::App for Shell {
             let size = r.size();
             if self.last_screen_size.is_some_and(|prev| (prev - size).length_sq() > 1.0) {
                 self.keyboard.closed();
+                // Stale IME heights (common after rotation) shrink the phone layout and viewport.
+                if self.insets.keyboard > 0.0 {
+                    self.insets.keyboard = 0.0;
+                }
             }
             self.last_screen_size = Some(size);
         }
@@ -981,13 +986,13 @@ impl eframe::App for Shell {
             raw.events.push(egui::Event::Paste(text));
         }
         window_chrome::collapse_pointer_motion(ctx, raw);
+        let frame = self.pointers.take();
         if fieldcraft_ui_egui::settings::take_settings_stale_press_clear(&mut self.solve) {
             window_chrome::mark_input_stale(ctx);
         }
-        // Same order as SolidCraft Android: release presses the OS or a lost gesture kept, then
-        // the platform pointer frame (tracked-button recovery is for the web IME focus dance).
-        window_chrome::release_stale_input(ctx, raw);
-        self.solve.raw_input_hook_with_pointers(ctx, raw, self.pointers.take());
+        let pen_touches = self.solve.pointers.pen_touch_ids(&frame, &raw.events);
+        window_chrome::release_stale_input_with_tracked_buttons_and_pen_touches(ctx, raw, &pen_touches);
+        self.solve.raw_input_hook_with_pointers(ctx, raw, frame);
         if std::env::var_os("FIELDCRAFT_ANDROID_INPUT_DEBUG").is_some() && self.solve.settings_open() {
             let pos = raw.events.iter().rev().find_map(|e| match e {
                 egui::Event::PointerButton { pos, .. } | egui::Event::PointerMoved(pos) | egui::Event::Touch { pos, .. } => Some(*pos),

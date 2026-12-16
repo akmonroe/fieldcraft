@@ -180,7 +180,9 @@ fn prepare(app: &mut ModelApp, ctx: &egui::Context, domain: Rect) -> Frame {
     let frame = Frame::new(domain, app.phone.keyboard);
     if prev_landscape.is_some_and(|landscape| landscape != frame.landscape) {
         app.clear_viewport_gpu_upload_cache();
+        app.viewport.rect = None;
         app.viewport.recheck = crate::framing::RECHECK_FRAMES;
+        app.reframe = crate::framing::Reframe::merge(app.reframe, crate::framing::Reframe::IfOffscreen);
         ctx.request_repaint();
     }
     app.phone.frame = Some(frame);
