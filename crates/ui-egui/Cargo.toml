@@ -8,6 +8,12 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = []
+# In-app assistant (SolidCraft-derived); off on Android milestone A builds.
+assistant = []
+assistant-chat-tests = ["assistant"]
+
 [dependencies]
 fieldcraft-model = { workspace = true }
 fieldcraft-engine = { workspace = true }
@@ -38,7 +44,12 @@ fieldcraft-spacemouse = { workspace = true }
 
 # The installed fonts for the characters the interface's faces lack (`fonts`), and the 3D mouse's
 # HID device layer: the desktop only; the browser build has none of them.
+[target.'cfg(all(not(target_arch = "wasm32"), unix, not(target_os = "android")))'.dependencies]
+nix = { version = "0.29.0", features = ["process", "signal"] }
+
+[target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))'.dependencies]
+fieldcraft-spacemouse-hid = { workspace = true }
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 fontdb = { workspace = true }
 skrifa = { workspace = true }
-fieldcraft-spacemouse-hid = { workspace = true }

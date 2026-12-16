@@ -1,6 +1,7 @@
 {
   "ui.activate": "Make active",
   "ui.active_component": "The active component",
+  "ui.clear": "Clear",
   "ui.collapse": "Collapse",
   "ui.expand": "Expand",
   "ui.hide": "Hide",

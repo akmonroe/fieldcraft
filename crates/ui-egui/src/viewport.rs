@@ -72,26 +72,36 @@ pub fn show(app: &mut ModelApp, ui: &mut egui::Ui) {
     // The 3D mouse moves the camera before the mouse does (and drops a framing still waiting).
     // An offscreen capture (`ui.capture`) draws the camera as it is: the live device queue is
     // left for the window's next real frame.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
     if !app.capturing {
         app.spacemouse_frame(ui.ctx());
     }
     // A device button may have opened the 3D mouse menu.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
     crate::spacemouse::menu(app, ui);
     app.apply_reframe();
-    let response = ui.allocate_rect(rect, Sense::click_and_drag());
-    let boxing = !external && app.pick.box_mode && app.pick.filter.boxes();
-    if !external {
+    // Kit modals (Settings on a phone) must receive taps: a full-screen drag target under them
+    // can keep a stale press and swallow touches on Android (viewport navigation is desktop-first).
+  // Match 0.10.4 (1ca042a): on device builds, never keep a viewport drag target under kit modals.
+    let chrome_modal = cfg!(any(target_os = "android", test)) && app.phone.active() && crate::phone::chrome_blocked(app);
+    let sense = if chrome_modal { Sense::empty() } else { Sense::click_and_drag() };
+    let response = ui.allocate_rect(rect, sense);
+    let compass = compass_rect(app, content);
+    let boxing = !external && !chrome_modal && app.pick.box_mode && app.pick.filter.boxes();
+    if !external && !chrome_modal {
         node_drag(app, ui, &response, boxing);
     }
-    navigate(app, ui, &response, rect, boxing);
-    if boxing && app.viewport.drag.is_none() {
+    if !chrome_modal {
+        navigate(app, ui, &response, rect, boxing, compass);
+    }
+    if !chrome_modal && boxing && app.viewport.drag.is_none() {
         box_drag(app, ui, &response);
     }
-    if !external
+    if !chrome_modal
+        && !external
         && response.clicked()
         && let Some(at) = response.interact_pointer_pos()
+        && !compass.contains(at)
     {
         click(app, at, rect, mode(ui.input(|i| i.modifiers)));
     }
@@ -535,11 +545,17 @@ fn selection_bar(app: &mut ModelApp, ui: &mut egui::Ui, rect: Rect) {
 /// wheel (raw, so a notch zooms in full on the frame it arrives) and a pinch zoom, at the wheel's
 /// speed, toward the model point under the cursor (Zoom toward the cursor) or the view's centre;
 /// with Two-finger scroll pans on, a trackpad's scroll pans or orbits.
-fn navigate(app: &mut ModelApp, ui: &egui::Ui, response: &egui::Response, rect: Rect, boxing: bool) {
+fn navigate(app: &mut ModelApp, ui: &egui::Ui, response: &egui::Response, rect: Rect, boxing: bool, compass: Rect) {
     let h = f64::from(rect.height());
     let (mods, press) = ui.input(|i| (i.modifiers, i.pointer.press_origin()));
     let preset = navigation::preset(&app.ui.nav_preset);
     app.viewport.marker = None;
+    if press.is_some_and(|p| compass.contains(p)) {
+        if !response.dragged() {
+            app.viewport.drag = None;
+        }
+        return;
+    }
     // A Move Nodes drag is no navigation.
     let started: Vec<NavButton> = NavButton::ALL.into_iter().filter(|b| response.drag_started_by(b.pointer()) && app.node_drag.is_none()).collect();
     for &button in &started {
@@ -624,7 +640,7 @@ fn navigate(app: &mut ModelApp, ui: &egui::Ui, response: &egui::Response, rect: 
         let sized = scroll.alt_vertical != 0.0
             && ((app.relaxing() && app.relax_scale_radius(step)) || (app.moving_nodes() && app.node_move_scale_radius(step)));
         // The 3Dconnexion driver, running alongside, can turn cap motion into wheel events.
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
         let sized = sized || (vertical != 0.0 && app.spacemouse_wheel_blocked());
         let per_point = -ZOOM_PER_POINT * f64::from(app.ui.navigation.wheel_zoom_speed) * zoom_sign(app);
         if !sized {
@@ -873,9 +889,9 @@ fn pivot_marker(app: &ModelApp, painter: &egui::Painter, t: &Tokens) {
     if !app.ui.navigation.mark_orbit_point {
         return;
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
     let pivot = app.viewport.marker.or_else(|| app.spacemouse_marker());
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", target_os = "android"))]
     let pivot = app.viewport.marker;
     if let Some(at) = pivot.and_then(|p| to_screen(app, p)) {
         painter.circle_filled(at, 2.5, t.accent);
@@ -1056,21 +1072,39 @@ fn axis_view(app: &mut ModelApp, ui: &mut egui::Ui, rect: Rect) {
         return;
     }
     app.place("axis_view", area);
+    let dragging = ui.ctx().dragged_id().is_some() || ui.ctx().drag_stopped_id().is_some();
+    let orbiting = app.viewport.drag.is_some_and(|d| d.mode == Some(crate::NavMode::Orbit));
     let (r, u, b) = app.cam.basis();
     let compass = kit::view_compass::Compass {
         clip: rect,
         centre: area.center(),
         axes: kit::view_compass::ViewAxes { right: [r.x, r.y, r.z], up: [u.x, u.y, u.z], back: [b.x, b.y, b.z] },
-        hover: ui.input(|i| i.pointer.hover_pos()).filter(|p| area.contains(*p)),
-        orbiting: false,
+        hover: (!dragging)
+            .then(|| ui.input(|i| i.pointer.hover_pos()))
+            .flatten()
+            .filter(|p| area.contains(*p)),
+        orbiting,
         snap_hint: false,
         home_label: "Home view".into(),
         turn_around_label: None,
     };
-    match kit::view_compass::show(ui, &compass) {
+    let action = kit::view_compass::show(ui, &compass);
+    match action {
         Some(kit::view_compass::ViewAction::Snap { direction: [x, y, z], .. }) => app.set_view(view_along(Vec3::new(x, y, z))),
         Some(kit::view_compass::ViewAction::Home) => app.home_view(),
-        Some(kit::view_compass::ViewAction::TurnAround) | None => {}
+        Some(kit::view_compass::ViewAction::TurnAround) => {}
+        None => {
+            // The viewport's full-rect drag target is registered before the compass; on touch devices
+            // a short tap on Home can miss `interact` while still landing in the published target.
+            if let Some(home) = solidcraft_ui_registry::rect_of("axis_view:home") {
+                let clicked = ui.input(|i| {
+                    i.pointer.primary_clicked() && i.pointer.interact_pos().is_some_and(|p| home.contains(p))
+                });
+                if clicked {
+                    app.home_view();
+                }
+            }
+        }
     }
 }
 

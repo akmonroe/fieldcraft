@@ -103,7 +103,7 @@ pub fn start() {
                     if let Some(rs) = &cc.wgpu_render_state {
                         let info = rs.adapter.get_info();
                         log::info!("fieldcraft-web: graphics {:?} {}, MSAA {SAMPLES}x", info.backend, info.name);
-                        app.set_wgpu(rs, DEPTH_BITS, SAMPLES, &cc.egui_ctx);
+                        app.set_wgpu(rs, DEPTH_BITS, 0, SAMPLES, &cc.egui_ctx);
                     }
                     // The autosaves a closed or crashed page left, back in the recovery folder.
                     let store = Store::load();

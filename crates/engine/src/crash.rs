@@ -585,6 +585,17 @@ pub fn phase(step: &str) {
     }
 }
 
+/// The app went into the background (`true`), where the system may end it without notice, as
+/// Android does to free memory, or came back (`false`). A run that ends in the background is no
+/// unclean exit unless a native crash handler caught something; a panic there is reported as
+/// any other.
+pub fn background(yes: bool) {
+    let Some(s) = STATE.get() else { return };
+    if let Ok(mut j) = s.journal.lock() {
+        j.set_background(yes);
+    }
+}
+
 /// The renderer, GPU and driver, once known (one short line): reports show it as
 /// `system.environment`.
 pub fn set_environment(text: &str) {
@@ -863,6 +874,8 @@ struct Journal {
     phase: Option<String>,
     phase_step: Option<String>,
     environment: Option<String>,
+    /// The app is in the background ([`background`]; kept across rebases).
+    background: bool,
 }
 
 impl Journal {
@@ -885,6 +898,7 @@ impl Journal {
             phase: None,
             phase_step: None,
             environment: None,
+            background: false,
         };
         j.rebase(&json!("new"), 0);
         j.document = None;
@@ -903,6 +917,13 @@ impl Journal {
         self.write(&v.to_string());
     }
 
+    fn set_background(&mut self, yes: bool) {
+        if self.background != yes {
+            self.background = yes;
+            self.record(&json!({ "background": yes }));
+        }
+    }
+
     fn rebase(&mut self, base: &Value, document: u64) {
         if let Some(f) = &self.file
             && f.set_len(0).is_err()
@@ -918,6 +939,9 @@ impl Journal {
         self.record(&json!({ "base": base }));
         for line in [self.activity.clone(), self.phase.clone(), self.environment.clone()].into_iter().flatten() {
             self.write(&line);
+        }
+        if self.background {
+            self.record(&json!({ "background": true }));
         }
     }
 
@@ -979,6 +1003,8 @@ struct JournalRead {
     phase: Option<(String, u64)>,
     /// The renderer, once known.
     environment: Option<String>,
+    /// The app was in the background when the journal ended ([`background`]).
+    background: bool,
 }
 
 // Read through the lock-owning file object: on Windows an independently opened handle cannot
@@ -1018,6 +1044,10 @@ fn parse_journal(text: &str) -> JournalRead {
         }
         if let Some(e) = v.get("environment").and_then(Value::as_str) {
             r.environment = Some(e.to_string());
+            continue;
+        }
+        if let Some(b) = v.get("background").and_then(Value::as_bool) {
+            r.background = b;
             continue;
         }
         r.reported = v.get("reported").is_some();
@@ -1078,6 +1108,10 @@ fn unclean_exit(dir: &Path, build: &Build, journal: &Path) {
     if j.reported {
         return;
     }
+    if j.background && native.is_none() {
+        log::info!("FieldCraft: the run started {} ended in the background; not reported", j.header.get("start").and_then(Value::as_str).unwrap_or("?"));
+        return;
+    }
     let was = j.header.get("version").and_then(Value::as_str).unwrap_or("?").to_string();
     let when = j.header.get("start").and_then(Value::as_str).unwrap_or("?").to_string();
     let pid = j.header.get("pid").and_then(Value::as_u64).and_then(|p| u32::try_from(p).ok());
@@ -1127,6 +1161,7 @@ fn unclean_exit(dir: &Path, build: &Build, journal: &Path) {
             phase: None,
             phase_step: None,
             environment: None,
+            background: false,
         }),
         known: Mutex::new(list(dir).into_iter().filter_map(|s| sig_of(&s.id).map(|sig| (sig, (0, s.id)))).collect()),
         written: AtomicUsize::new(0),

@@ -14,6 +14,7 @@
 
 pub mod autosave;
 pub mod bug_report;
+pub mod capture;
 pub mod catalogue;
 pub mod cmd;
 pub mod crash;

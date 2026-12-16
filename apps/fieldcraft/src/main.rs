@@ -472,7 +472,7 @@ fn creator(args: Args, crashed: Vec<crash::Summary>, samples: u16) -> eframe::Ap
             log::info!("graphics {line}");
             crash::set_environment(&format!("Renderer: {line}"));
             crash::phase("viewport pipelines (shader compile)");
-            app.set_wgpu(rs, DEPTH_BITS, samples, &cc.egui_ctx);
+            app.set_wgpu(rs, DEPTH_BITS, 0, samples, &cc.egui_ctx);
             // The graphics driver is loaded now; it may have put its own exception filter
             // in front of ours.
             #[cfg(windows)]

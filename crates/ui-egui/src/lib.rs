@@ -53,6 +53,46 @@ pub mod monitor;
 pub mod navigation;
 pub mod node_move;
 pub mod orbit;
+pub mod input_sources;
+pub mod input_trace;
+mod pointer_touch;
+pub mod phone;
+#[cfg(feature = "assistant")]
+pub mod agent_chat;
+#[cfg(feature = "assistant")]
+pub mod agent_cursor;
+#[cfg(feature = "assistant")]
+pub mod agent_label;
+#[cfg(feature = "assistant")]
+mod assistant_app;
+#[cfg(feature = "assistant")]
+mod assistant_prefs;
+#[cfg(feature = "assistant")]
+pub mod control_job;
+#[cfg(feature = "assistant")]
+mod control_params;
+#[cfg(feature = "assistant")]
+pub mod control_switch;
+#[cfg(feature = "assistant")]
+pub mod deferred;
+#[cfg(feature = "assistant")]
+pub mod documents;
+#[cfg(feature = "assistant")]
+mod file_load;
+#[cfg(feature = "assistant")]
+mod file_picker;
+#[cfg(feature = "assistant")]
+pub mod home;
+#[cfg(feature = "assistant")]
+pub mod keymap;
+#[cfg(feature = "assistant")]
+mod panel_runtime;
+#[cfg(feature = "assistant")]
+pub mod policy;
+#[cfg(feature = "assistant")]
+mod starting;
+#[cfg(feature = "assistant")]
+pub mod tickets;
 pub mod palette;
 pub mod panels;
 pub mod path_panel;
@@ -67,7 +107,7 @@ pub mod selection;
 pub mod settings;
 mod settings_navigation;
 pub mod shell;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
 pub mod spacemouse;
 pub mod spacemouse_settings;
 pub mod start;
@@ -78,6 +118,8 @@ pub mod titlebar;
 pub mod toolbar;
 pub mod updates;
 pub mod viewport;
+
+pub use solidcraft_ui_kit as ui_kit;
 
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -613,6 +655,8 @@ pub struct ModelApp {
     /// Settings (the kit's Preferences window, [`settings`]): open, the page shown, its search and
     /// the snapshot Cancel puts back.
     pub(crate) settings: solidcraft_ui_kit::prefs_window::State<settings::Snapshot>,
+    /// Android: release a viewport-held press on the next raw-input hook when Settings opens.
+    pub(crate) settings_clear_stale_press: bool,
     pub(crate) settings_edited: settings::Edited,
     /// Checking for and installing updates, when this run may ([`updates`]).
     updates: Option<updates::State>,
@@ -689,11 +733,37 @@ pub struct ModelApp {
     /// The search's query and its results.
     search: Option<(String, std::sync::Arc<Vec<palette::Hit>>)>,
     /// The 3D mouse, when the desktop app reads one ([`ModelApp::with_spacemouse`]).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
     spacemouse: Option<spacemouse::Nav>,
     /// 3D mouse settings changed while a slider is dragged, not written to the preferences file
     /// yet ([`ModelApp::settle_spacemouse_prefs`]).
     spacemouse_unsaved: bool,
+    /// Phone-sized window layout (Android; [`phone`]).
+    pub phone: phone::State,
+    /// Raw pointer metadata from the platform (Android / future web PointerEvents).
+    pub pointers: input_sources::Pointers,
+    #[cfg(feature = "assistant")]
+    pub blur: solidcraft_ui_kit::blur::State,
+    #[cfg(feature = "assistant")]
+    pub(crate) policy: policy::Policy,
+    #[cfg(feature = "assistant")]
+    pub agent_chat: agent_chat::AgentChat,
+    #[cfg(feature = "assistant")]
+    pub docs: documents::Documents,
+    #[cfg(feature = "assistant")]
+    pub home: home::Home,
+    #[cfg(feature = "assistant")]
+    pub control_switch: control_switch::ControlSwitch,
+    #[cfg(feature = "assistant")]
+    pub(crate) chat_jobs: deferred::ChatJobs,
+    #[cfg(feature = "assistant")]
+    pub(crate) control_held: std::collections::VecDeque<control::ControlRequest>,
+    #[cfg(feature = "assistant")]
+    pub(crate) control_job: Option<control_job::ControlJob>,
+    #[cfg(feature = "assistant")]
+    pub agent: agent_cursor::AgentCursor,
+    #[cfg(feature = "assistant")]
+    pub(crate) assistant_waits: Vec<agent_chat::bridge::PendingWait>,
 }
 
 struct PrefsRetry {
@@ -718,7 +788,46 @@ pub fn register_picture_drawer() {
 /// frame or a background job, so drawing is not starved.
 pub(crate) const PER_FRAME: usize = 64;
 
+/// Key eframe uses for the JSON blob the Android shell mirrors into `app.ron`.
+pub mod prefs {
+    pub const STORAGE_KEY: &str = "fieldcraft.prefs";
+}
+
 impl ModelApp {
+    /// True while a native file chooser or a background open is in flight (Android documents).
+    pub fn file_picker_busy(&self) -> bool {
+        self.picker.is_some() || self.loading.is_some()
+    }
+
+    /// Open a path from SAF or another app.
+    pub fn open_chosen_file(&mut self, path: &str) {
+        self.open_path(path);
+    }
+
+    /// Preferences JSON for the host to store under [`prefs::STORAGE_KEY`].
+    pub fn try_prefs(&self) -> Result<String, String> {
+        serde_json::to_string(&self.prefs).map_err(|e| e.to_string())
+    }
+
+    /// Interface scale for a host that sets layout before the first frame (Android first start).
+    pub fn set_ui_scale(&mut self, ui_scale: f32) {
+        if solidcraft_ui_kit::prefs_appearance::UI_SCALE.contains(&ui_scale) {
+            self.prefs.ui_scale = ui_scale;
+        }
+    }
+
+    /// Current interface scale (for logging after [`set_ui_scale`]).
+    pub fn ui_scale(&self) -> f32 {
+        self.prefs.ui_scale
+    }
+
+    /// After a resize or a graphics device error, upload the scene to the GPU again.
+    pub fn clear_viewport_gpu_upload_cache(&mut self) {
+        self.viewport.uploaded = None;
+        self.viewport.symbols_uploaded = None;
+        self.viewport.overlay_uploaded = None;
+    }
+
     pub fn new(mut session: Session) -> ModelApp {
         // The window's own model: its commands count as clicks unless said otherwise.
         session.origin.get_or_insert(fieldcraft_engine::usage::Origin::Ui);
@@ -795,6 +904,7 @@ impl ModelApp {
             usage: None,
             consent_asked: false,
             settings: Default::default(),
+            settings_clear_stale_press: false,
             settings_edited: Default::default(),
             updates: None,
             reload: None,
@@ -830,9 +940,33 @@ impl ModelApp {
             search: None,
             properties: None,
             mesh_made: None,
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
             spacemouse: None,
             spacemouse_unsaved: false,
+            phone: phone::State::default(),
+            pointers: input_sources::Pointers::default(),
+            #[cfg(feature = "assistant")]
+            blur: Default::default(),
+            #[cfg(feature = "assistant")]
+            policy: Default::default(),
+            #[cfg(feature = "assistant")]
+            agent_chat: Default::default(),
+            #[cfg(feature = "assistant")]
+            docs: documents::Documents::new(),
+            #[cfg(feature = "assistant")]
+            home: Default::default(),
+            #[cfg(feature = "assistant")]
+            control_switch: Default::default(),
+            #[cfg(feature = "assistant")]
+            chat_jobs: Default::default(),
+            #[cfg(feature = "assistant")]
+            control_held: std::collections::VecDeque::new(),
+            #[cfg(feature = "assistant")]
+            control_job: None,
+            #[cfg(feature = "assistant")]
+            agent: Default::default(),
+            #[cfg(feature = "assistant")]
+            assistant_waits: Vec::new(),
         }
     }
 
@@ -878,8 +1012,22 @@ impl ModelApp {
     /// Draw the viewport on the GPU (eframe's wgpu render state, with the app's depth buffer
     /// bits and MSAA sample count). Without it the viewport renders on the CPU. Device errors
     /// show in the status bar.
-    pub fn set_wgpu(&mut self, rs: &egui_wgpu::RenderState, depth_bits: u8, samples: u32, ctx: &egui::Context) {
-        self.viewport.gpu = Some(gpu::install(rs, depth_bits, samples, self.viewport.gpu_errors.clone(), ctx.clone()));
+    pub fn set_wgpu(
+        &mut self,
+        rs: &egui_wgpu::RenderState,
+        depth_bits: u8,
+        stencil_bits: u8,
+        samples: u32,
+        ctx: &egui::Context,
+    ) {
+        self.viewport.gpu = Some(gpu::install(
+            rs,
+            depth_bits,
+            stencil_bits,
+            samples,
+            self.viewport.gpu_errors.clone(),
+            ctx.clone(),
+        ));
         let info = rs.adapter.get_info();
         self.gpu_info = Some(format!("{} ({:?})", info.name.trim(), info.backend));
         #[cfg(not(target_arch = "wasm32"))]
@@ -1475,6 +1623,8 @@ impl ModelApp {
     fn show_gpu_errors(&mut self) {
         let error = self.viewport.gpu_errors.lock().ok().and_then(|mut e| e.take());
         if let Some(e) = error {
+            self.clear_viewport_gpu_upload_cache();
+            self.viewport.gpu = None;
             self.status = Some(Status { text: format!("Graphics: {e}"), error: true, at: self.now });
         }
     }
@@ -2796,6 +2946,13 @@ impl ModelApp {
         if self.external_fit.is_none() && self.session.results_view.as_ref().is_some_and(|v| v.animate) {
             ctx.request_repaint_after(std::time::Duration::from_secs_f64(results::PERIOD / results::FRAMES as f64));
         }
+        #[cfg(feature = "assistant")]
+        {
+            documents::sync_home(self);
+            agent_chat::poll(self, ctx);
+            agent_cursor::step(self, ctx);
+            control_switch::ControlSwitch::poll_app(self);
+        }
         self.screenshots(ctx);
     }
 
@@ -2915,9 +3072,34 @@ impl ModelApp {
     /// the same frame as a click, but a drag needs frames between its moves), keys up to their
     /// release. First, a press the OS took for a window move or resize is released where it
     /// began (the OS may keep that release from the app, X11; see the kit's window chrome).
+    /// Android and other hosts that supply a platform [`input_sources::PointerFrame`]: keep pen
+    /// touches paired with their mirrored egui touches during stale-input recovery, then inject
+    /// synthetic control-channel events. SolidCraft's Pencil mode filter is not used here.
+    pub fn settings_open(&self) -> bool {
+        self.settings.open
+    }
+
+    pub fn raw_input_hook_with_pointers(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput, input: input_sources::PointerFrame) {
+        pointer_touch::defer_pointer_gone_in_hook(&mut self.pointers, raw);
+        let _ = self.pointers.begin_frame(input, &raw.events);
+        titlebar::release_press_taken_by_os(ctx, raw);
+        self.driven = !self.synthetic.is_empty();
+        if self.synthetic.is_empty() {
+            return;
+        }
+        self.inject_synthetic_pointer(raw);
+    }
+
     pub fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         titlebar::release_press_taken_by_os(ctx, raw);
         self.driven = !self.synthetic.is_empty();
+        if self.synthetic.is_empty() {
+            return;
+        }
+        self.inject_synthetic_pointer(raw);
+    }
+
+    fn inject_synthetic_pointer(&mut self, raw: &mut egui::RawInput) {
         let Some(first) = self.synthetic.first() else { return };
         let n = match first {
             egui::Event::PointerMoved(_) | egui::Event::PointerButton { .. } | egui::Event::MouseWheel { .. } => 1,
@@ -2972,7 +3154,7 @@ impl ModelApp {
         settings::show(self, ui.ctx());
         updates::show(self, ui.ctx());
         #[cfg(not(target_arch = "wasm32"))]
-        if !self.capturing {
+        if !self.capturing && !(self.phone.active() && self.settings.open) {
             self.with_panels(|app, panels| panels.show_desktop_windows(app, ui.ctx()));
         }
         let native_commands = self.with_panels(|_, panels| panels.drain_commands()).unwrap_or_default();
@@ -3066,6 +3248,10 @@ impl ModelApp {
     /// 6. native viewport hook (PR 4b);
     /// 7. drain deferred `PanelCommand`s, persist dirty layout transitions, and paint top corners.
     fn shell(&mut self, ui: &mut egui::Ui) {
+        if self.phone.active() {
+            phone::shell(self, ui);
+            return;
+        }
         context::clear_stale_hover(self);
         self.shell.clear(self.ui.history_dock);
         toolbar::toolbar(self, ui);

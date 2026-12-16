@@ -55,6 +55,9 @@ pub const PAGES: &[Page<ModelApp>] = &[
         label: "prefs.structure.appearance",
         group: Some("prefs.structure.look"),
         handle: "prefs:page:Appearance",
+        // The kit modal must keep a bounded body on phones (`settings_scroll`); without it the
+        // page grows past the screen and the theme carousel's horizontal drag (widget trace ~87BA,
+        // full-window `Sense::click_and_drag`) steals modal touches (#QA 0.10.10).
         scroll: true,
         draw: appearance,
         defaults: appearance_defaults,
@@ -357,7 +360,9 @@ impl ModelApp {
         let page = self.settings.section;
         self.settings.open_at(page, PAGES.len());
         self.ui.menu = None;
+        self.settings_clear_stale_press = true;
     }
+
 
     /// Open Settings at the page `name` (`mouse3d`, as `ui.settings` names it), or at the page it
     /// last showed for a name that is no page.
@@ -387,9 +392,14 @@ fn options() -> Options<'static, ModelApp> {
     }
 }
 
+pub fn take_settings_stale_press_clear(app: &mut ModelApp) -> bool {
+    std::mem::take(&mut app.settings_clear_stale_press)
+}
+
 /// Draw Settings while it is open; where it stands is `ui.inspect`'s `settings` region.
 pub fn show(app: &mut ModelApp, ctx: &egui::Context) {
     window::show(ctx, app, PAGES, &options(), |_| {});
+    crate::input_trace::after_ui(app, ctx);
     if app.settings.open
         && let Some(rect) = solidcraft_ui_registry::rect_of(&format!("{PREFIX}:window"))
     {
@@ -819,6 +829,21 @@ pub const APPEARANCE_OFFERED: [&str; 3] = ["theme", "ui_scale", "color_vision"];
 
 /// Appearance: the kit's page over FieldCraft's settings.
 fn appearance(ui: &mut egui::Ui, app: &mut ModelApp) {
+    if kit::compact_viewport(ui.ctx()) {
+        let key = ui.make_persistent_id("theme_picker_state");
+        let mut state = ui
+            .data(|d| d.get_temp::<kit::prefs_appearance_themes::ThemePickerState>(key))
+            .unwrap_or_default();
+        // Grid scrolls vertically inside the modal; the carousel's horizontal drag covers the
+        // phone window and blocks scrim, sidebar and footer taps (#QA 0.10.10).
+        state.grid = true;
+        ui.data_mut(|d| d.insert_temp(key, state));
+        #[cfg(target_os = "android")]
+        {
+            let offset = ui.make_persistent_id(("appearance_theme_picker", "offset"));
+            ui.data_mut(|d| d.remove::<f64>(offset.with("last_scroll")));
+        }
+    }
     kit::prefs_appearance_page::appearance_page(ui, app);
 }
 

@@ -98,6 +98,7 @@ impl ModelApp {
             system_dark: _,
             appearance: _,
             pointer_held: _,
+            settings_clear_stale_press: _,
             synthetic: _,
             synthetic_mods: _,
             synthetic_drops: _,
@@ -157,9 +158,11 @@ impl ModelApp {
             panels: _,
             settings_edited: _,
             // The device and its settings are the window's; the gesture's pivot is the old model's.
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
             spacemouse,
             spacemouse_unsaved: _,
+            phone: _,
+            pointers: _,
         } = self;
         ui.document_replaced(tab);
         *dialog = None;
@@ -170,7 +173,7 @@ impl ModelApp {
         *node_move = Default::default();
         *node_drag = None;
         viewport.document_replaced();
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))]
         if let Some(nav) = spacemouse {
             nav.document_replaced();
         }
