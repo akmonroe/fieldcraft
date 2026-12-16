@@ -96,10 +96,17 @@ pub fn after_ui(app: &ModelApp, ctx: &Context) {
     let (any_down, primary, hover) = ctx.input(|i| (i.pointer.any_down(), i.pointer.primary_down(), i.pointer.hover_pos()));
     let top_modal = ctx.memory(|m| m.top_modal_layer());
     let layer = hover.map(|p| layer_at(ctx, p));
+    let (could_click, clicked) = ctx.input(|i| {
+        let could = i.pointer.could_any_button_be_click();
+        let click = [egui::PointerButton::Primary, egui::PointerButton::Secondary, egui::PointerButton::Middle]
+            .into_iter()
+            .any(|b| i.pointer.button_clicked(b));
+        (could, click)
+    });
     trace_log!(
         "after_ui: section={} chrome_blocked={} top_modal={top_modal:?} \
-         any_down={any_down} primary_down={primary} hover={hover:?} hover_layer={layer:?} \
-         ok_rect={ok:?} cancel_rect={cancel:?}",
+         any_down={any_down} primary_down={primary} could_click={could_click} any_clicked={clicked} \
+         hover={hover:?} hover_layer={layer:?} ok_rect={ok:?} cancel_rect={cancel:?}",
         app.settings.section,
         crate::phone::chrome_blocked(app)
     );

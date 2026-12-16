@@ -287,6 +287,8 @@ pub struct Pointers {
     frame: PointerFrame,
     /// A pen hold opened a row's menu: the tip's lift is dropped (`pencil::pen_hold_menu`).
     pub(crate) hold_menu: bool,
+    /// [`crate::pointer_touch::defer_pointer_gone_in_hook`]: PointerGone queued for the next frame.
+    pub(crate) deferred_pointer_gone: bool,
     /// Features reported by pens or their selected digitizer since the app started.
     pen_caps: PenCaps,
     /// Capabilities confirmed by pointer input, kept separate from a shared digitizer descriptor.

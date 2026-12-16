@@ -55,6 +55,7 @@ pub mod node_move;
 pub mod orbit;
 pub mod input_sources;
 pub mod input_trace;
+mod pointer_touch;
 pub mod phone;
 #[cfg(feature = "assistant")]
 pub mod agent_chat;
@@ -3079,6 +3080,7 @@ impl ModelApp {
     }
 
     pub fn raw_input_hook_with_pointers(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput, input: input_sources::PointerFrame) {
+        pointer_touch::defer_pointer_gone_in_hook(&mut self.pointers, raw);
         let _ = self.pointers.begin_frame(input, &raw.events);
         titlebar::release_press_taken_by_os(ctx, raw);
         self.driven = !self.synthetic.is_empty();

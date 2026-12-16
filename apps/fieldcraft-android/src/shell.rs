@@ -803,6 +803,8 @@ impl Shell {
             self.solve.set_ui_scale(ui_scale);
             log::info!("Android: interface scale {} for a screen {across:.0} points across", self.solve.ui_scale());
         }
+        // SwiftShader / slow devices can exceed egui's default 0.8 s press window across two frames.
+        ctx.options_mut(|o| o.input_options.max_click_duration = 2.0);
     }
 
     /// The layout follows the window's size in dp every frame, so a turn, a split screen or a
@@ -994,13 +996,17 @@ impl eframe::App for Shell {
         }
         window_chrome::collapse_pointer_motion(ctx, raw);
         let frame = self.pointers.take();
+        let pen_touches = self.solve.pointers.pen_touch_ids(&frame, &raw.events);
         let marked_stale = fieldcraft_ui_egui::settings::take_settings_stale_press_clear(&mut self.solve);
         if marked_stale {
             window_chrome::mark_input_stale(ctx);
         }
-        fieldcraft_ui_egui::input_trace::hook_before(&self.solve, ctx, raw, frame.events.len(), 0, marked_stale);
-        // Same order as 0.10.4 (1ca042a), where General Settings touch worked on device.
-        window_chrome::release_stale_input(ctx, raw);
+        let stale_press = ctx.input(|i| i.pointer.any_down()) || marked_stale;
+        if stale_press && (self.composing || ctx.egui_wants_keyboard_input()) {
+            crate::keyboard_merge::flush_compose_before_stale(raw, &mut self.composing, &mut self.compose_pending, modifiers);
+        }
+        fieldcraft_ui_egui::input_trace::hook_before(&self.solve, ctx, raw, frame.events.len(), pen_touches.len(), marked_stale);
+        window_chrome::release_stale_input_with_tracked_buttons_and_pen_touches(ctx, raw, &pen_touches);
         self.solve.raw_input_hook_with_pointers(ctx, raw, frame);
         fieldcraft_ui_egui::input_trace::hook_after(&self.solve, ctx, raw);
     }

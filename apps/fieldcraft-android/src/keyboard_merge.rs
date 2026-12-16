@@ -6,6 +6,20 @@
 use craft_android::keyboard::{self, Typed};
 use egui::{Event, Modifiers, RawInput};
 
+/// Commit the composing preview before stale-input recovery injects pointer releases that can
+/// drop the last IME character ([`solidcraft_ui_kit::window_chrome::release_stale_input`]).
+pub fn flush_compose_before_stale(
+    raw: &mut RawInput,
+    composing: &mut bool,
+    compose_pending: &mut String,
+    modifiers: Modifiers,
+) {
+    if *composing && !compose_pending.is_empty() {
+        merge_typed(raw, Typed::Commit { text: compose_pending.clone() }, modifiers, composing);
+        compose_pending.clear();
+    }
+}
+
 /// Append `typed` to `raw` and drop duplicate winit `Event::Text` that preceded this batch.
 pub fn merge_typed(raw: &mut RawInput, typed: Typed, modifiers: Modifiers, composing: &mut bool) {
     let before = raw.events.len();
@@ -60,6 +74,25 @@ mod tests {
             _ => None,
         }).collect();
         assert_eq!(ime, vec!["abc12"]);
+    }
+
+    #[test]
+    #[test]
+    fn flush_compose_before_stale_keeps_the_last_character() {
+        let mut composing = false;
+        let mut pending = String::new();
+        let mut raw = RawInput::default();
+        merge_typed(&mut raw, Typed::Compose { text: "abc12".into() }, Modifiers::NONE, &mut composing);
+        assert!(composing);
+        pending.push_str("abc12");
+        flush_compose_before_stale(&mut raw, &mut composing, &mut pending, Modifiers::NONE);
+        assert!(!composing);
+        assert!(pending.is_empty());
+        let text: Vec<_> = raw.events.iter().filter_map(|e| match e {
+            Event::Ime(egui::ImeEvent::Commit(s)) => Some(s.as_str()),
+            _ => None,
+        }).collect();
+        assert_eq!(text, vec!["abc12"]);
     }
 
     #[test]

@@ -24,6 +24,10 @@ fn app() -> ModelApp {
 }
 
 fn phone_raw(screen: egui::Vec2, events: Vec<egui::Event>) -> egui::RawInput {
+    phone_raw_at(screen, events, None)
+}
+
+fn phone_raw_at(screen: egui::Vec2, events: Vec<egui::Event>, time: Option<f64>) -> egui::RawInput {
     let safe = egui::SafeAreaInsets(egui::epaint::MarginF32 {
         left: 0.0,
         right: 0.0,
@@ -34,6 +38,7 @@ fn phone_raw(screen: egui::Vec2, events: Vec<egui::Event>) -> egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, screen)),
         safe_area_insets: Some(safe),
         focused: true,
+        time,
         events,
         ..Default::default()
     }
@@ -52,18 +57,26 @@ fn phone_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, even
 }
 
 /// FieldCraft Android `raw_input_hook` before egui runs the frame (pointer frame + touch events).
-fn android_shell_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, pointer: PointerFrame, events: Vec<egui::Event>) {
+fn android_shell_frame(
+    app: &mut ModelApp,
+    ctx: &egui::Context,
+    screen: egui::Vec2,
+    pointer: PointerFrame,
+    events: Vec<egui::Event>,
+    time: Option<f64>,
+) {
     if !app.phone.on {
         set_phone_layout(app, true, false);
     }
-    let mut raw = phone_raw(screen, events);
+    let mut raw = phone_raw_at(screen, events, time);
     solidcraft_ui_kit::window_chrome::collapse_pointer_motion(ctx, &mut raw);
+    let pen_touches = app.pointers.pen_touch_ids(&pointer, &raw.events);
     let marked = crate::settings::take_settings_stale_press_clear(app);
     if marked {
         solidcraft_ui_kit::window_chrome::mark_input_stale(ctx);
     }
-    crate::input_trace::hook_before(app, ctx, &raw, pointer.events.len(), 0, marked);
-    solidcraft_ui_kit::window_chrome::release_stale_input(ctx, &mut raw);
+    crate::input_trace::hook_before(app, ctx, &raw, pointer.events.len(), pen_touches.len(), marked);
+    solidcraft_ui_kit::window_chrome::release_stale_input_with_tracked_buttons_and_pen_touches(ctx, &mut raw, &pen_touches);
     app.raw_input_hook_with_pointers(ctx, &mut raw, pointer);
     crate::input_trace::hook_after(app, ctx, &raw);
     let mut out = ctx.run_ui(raw, |ui| {
@@ -74,11 +87,15 @@ fn android_shell_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Ve
 }
 
 fn android_phone_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, events: Vec<egui::Event>) {
-    android_shell_frame(app, ctx, screen, PointerFrame::default(), events);
+    android_shell_frame(app, ctx, screen, PointerFrame::default(), events, None);
 }
 
 fn enable_phone(app: &mut ModelApp) {
     set_phone_layout(app, true, false);
+}
+
+fn android_input_options(ctx: &egui::Context) {
+    ctx.options_mut(|o| o.input_options.max_click_duration = 2.0);
 }
 
 fn settle(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, n: usize) {
@@ -120,12 +137,6 @@ fn touch_egui_events(at: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
         ]
     } else {
         vec![
-            egui::Event::PointerButton {
-                pos: at,
-                button: egui::PointerButton::Primary,
-                pressed: false,
-                modifiers: egui::Modifiers::NONE,
-            },
             egui::Event::Touch {
                 device_id: egui::TouchDeviceId(0),
                 id: egui::TouchId(1),
@@ -133,6 +144,13 @@ fn touch_egui_events(at: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
                 pos: at,
                 force: None,
             },
+            egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+            egui::Event::PointerGone,
         ]
     }
 }
@@ -150,8 +168,33 @@ fn touch_pointer_frame(at: egui::Pos2, down: bool) -> PointerFrame {
 
 /// Touch tap through the Android shell input path (separate down/up frames, pointer metadata).
 fn android_touch_tap(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, at: egui::Pos2) {
-    android_shell_frame(app, ctx, screen, touch_pointer_frame(at, true), touch_egui_events(at, true));
-    android_shell_frame(app, ctx, screen, touch_pointer_frame(at, false), touch_egui_events(at, false));
+    android_touch_tap_at(app, ctx, screen, at, None, None);
+}
+
+fn android_touch_tap_at(
+    app: &mut ModelApp,
+    ctx: &egui::Context,
+    screen: egui::Vec2,
+    at: egui::Pos2,
+    press_time: Option<f64>,
+    release_time: Option<f64>,
+) {
+    android_shell_frame(
+        app,
+        ctx,
+        screen,
+        touch_pointer_frame(at, true),
+        touch_egui_events(at, true),
+        press_time,
+    );
+    android_shell_frame(
+        app,
+        ctx,
+        screen,
+        touch_pointer_frame(at, false),
+        touch_egui_events(at, false),
+        release_time,
+    );
 }
 
 /// Like `adb shell input tap` / short touchscreen presses: down and up in one egui frame.
@@ -160,7 +203,7 @@ fn android_adb_tap_same_frame(app: &mut ModelApp, ctx: &egui::Context, screen: e
     pointer.events.push(touch_pointer_frame(at, false).events[0].clone());
     let mut events = touch_egui_events(at, true);
     events.extend(touch_egui_events(at, false));
-    android_shell_frame(app, ctx, screen, pointer, events);
+    android_shell_frame(app, ctx, screen, pointer, events, None);
 }
 
 /// Like a real Android frame: Touch plus mirrored primary pointer events (egui-winit).
@@ -442,6 +485,57 @@ fn settings_modal_taps_on_every_page() {
             assert!(!app.settings.open);
         }
     }
+}
+
+#[test]
+#[test]
+fn settings_modal_release_pointer_gone_same_frame_clicks() {
+    let ctx = egui::Context::default();
+    android_input_options(&ctx);
+    let mut app = app();
+    enable_phone(&mut app);
+    app.open_settings();
+    android_settle(&mut app, &ctx, PORTRAIT, 6);
+    let cancel = registry::rect_of("prefs:cancel").expect("Cancel");
+  android_touch_tap(&mut app, &ctx, PORTRAIT, cancel.center());
+    android_settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "Cancel with Touch End + release + PointerGone in one frame");
+
+    app.open_settings();
+    android_settle(&mut app, &ctx, PORTRAIT, 6);
+    let ok = registry::rect_of("prefs:ok").expect("OK");
+    android_touch_tap(&mut app, &ctx, PORTRAIT, ok.center());
+    android_settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "OK");
+
+    app.open_settings();
+    android_settle(&mut app, &ctx, PORTRAIT, 6);
+    let close = registry::rect_of("dialog:close").expect("×");
+    android_touch_tap(&mut app, &ctx, PORTRAIT, close.center());
+    android_settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "×");
+
+    app.open_settings();
+    android_settle(&mut app, &ctx, PORTRAIT, 6);
+    let other = registry::rect_of(page_handle(1)).expect("sidebar");
+    android_touch_tap(&mut app, &ctx, PORTRAIT, other.center());
+    android_settle(&mut app, &ctx, PORTRAIT, 2);
+    assert_eq!(app.settings.section, 1, "sidebar");
+}
+
+#[test]
+fn settings_cancel_after_850ms_press_counts_as_click() {
+    let ctx = egui::Context::default();
+    android_input_options(&ctx);
+    let mut app = app();
+    enable_phone(&mut app);
+    app.open_settings();
+    android_settle(&mut app, &ctx, PORTRAIT, 6);
+    let cancel = registry::rect_of("prefs:cancel").expect("Cancel");
+    let t0 = 5_000.0;
+    android_touch_tap_at(&mut app, &ctx, PORTRAIT, cancel.center(), Some(t0), Some(t0 + 0.85));
+    android_settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "850 ms press must still click Cancel with extended max_click_duration");
 }
 
 #[test]
