@@ -97,7 +97,7 @@ for abi in "${abis[@]}"; do
     # Many codegen units and less debuginfo lower peak rustc RSS on cross builds.
     export "CARGO_TARGET_${triple_env}_RUSTFLAGS=-C codegen-units=128 -C debuginfo=1 -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libfieldcraft_android.so"
     echo "Cleaning and building libfieldcraft_android.so for $abi ($target, $profile)"
-    (cd "$root" && cargo clean -p fieldcraft-android -p fieldcraft-ui-egui -p fieldcraft-update >/dev/null)
+    (cd "$root" && cargo clean --target "$target" -p fieldcraft-android -p fieldcraft-ui-egui -p fieldcraft-update -p fieldcraft-io >/dev/null)
     features=()
     [ "$test_build" = 1 ] && features=(--features control)
     (cd "$root" && cargo build --locked --profile "$profile" --target "$target" -p fieldcraft-android "${features[@]}")
