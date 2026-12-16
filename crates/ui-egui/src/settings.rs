@@ -393,7 +393,7 @@ fn options() -> Options<'static, ModelApp> {
 }
 
 /// Whether opening Settings should release a viewport press on the next raw-input hook ([`Host::open_settings`]).
-pub(crate) fn take_settings_stale_press_clear(app: &mut ModelApp) -> bool {
+pub fn take_settings_stale_press_clear(app: &mut ModelApp) -> bool {
     std::mem::take(&mut app.settings_clear_stale_press)
 }
 
