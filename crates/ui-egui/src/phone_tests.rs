@@ -78,6 +78,7 @@ fn android_shell_frame(
     if marked {
         solidcraft_ui_kit::window_chrome::mark_input_stale(ctx);
     }
+    // Match `Shell::raw_input_hook`: compose is flushed only for stale recovery, not every press.
     crate::input_trace::apply_android_touch_options(ctx);
     crate::input_trace::hook_before(app, ctx, &raw, pointer.events.len(), pen_touches.len(), marked);
     solidcraft_ui_kit::window_chrome::release_stale_input_with_tracked_buttons_and_pen_touches(ctx, &mut raw, &pen_touches);
@@ -531,6 +532,86 @@ fn settings_modal_release_pointer_gone_same_frame_clicks() {
     android_touch_tap(&mut app, &ctx, PORTRAIT, other.center());
     android_settle(&mut app, &ctx, PORTRAIT, 2);
     assert_eq!(app.settings.section, 1, "sidebar");
+}
+
+#[test]
+fn settings_modal_footer_within_device_portrait_all_pages() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    device_phone_layout(&mut app, &ctx);
+    let screen = DEVICE_PORTRAIT;
+    let max_y = screen.y;
+    let max_x = screen.x;
+    for i in 0..PAGES.len() {
+        app.settings.section = i;
+        app.open_settings();
+        android_settle(&mut app, &ctx, screen, 10);
+        let cancel = registry::rect_of("prefs:cancel").expect("Cancel on page {i}");
+        assert!(
+            cancel.min.x >= 0.0 && cancel.max.x <= max_x && cancel.min.y >= 0.0 && cancel.max.y <= max_y,
+            "page {i} ({}) footer {:?} must fit in {max_x}x{max_y}",
+            page_handle(i),
+            cancel
+        );
+        let close = registry::rect_of("dialog:close").expect("× on page {i}");
+        assert!(close.max.y <= max_y && close.min.y >= 0.0, "titlebar on page {i}");
+        app.settings.open = false;
+    }
+}
+
+#[test]
+fn view_compass_home_after_viewport_orbit() {
+    use fieldcraft_render::{Camera, StandardView};
+    fn is_iso(cam: &Camera) -> bool {
+        let (yaw, pitch) = StandardView::Iso.angles();
+        (cam.yaw - yaw).abs() < 1e-6 && (cam.pitch - pitch).abs() < 1e-6
+    }
+    let ctx = egui::Context::default();
+    android_input_options(&ctx);
+    let mut app = app();
+    enable_phone(&mut app);
+    let corners = [[0, 0, 0], [10, 0, 0], [10, 10, 0], [0, 10, 0], [0, 0, 10], [10, 0, 10], [10, 10, 10], [0, 10, 10]];
+    app.run("mesh.block", serde_json::json!({"body": "Bar", "kind": "hex8", "corners": corners, "divisions": [2, 2, 2]}))
+        .unwrap();
+    android_settle(&mut app, &ctx, PORTRAIT, 6);
+    app.fit_view();
+    android_settle(&mut app, &ctx, PORTRAIT, 2);
+    let view = app.phone.frame.expect("frame").view;
+    let from = view.center();
+    let to = from + egui::vec2(90.0, 50.0);
+    android_shell_frame(
+        &mut app,
+        &ctx,
+        PORTRAIT,
+        touch_pointer_frame(from, true),
+        vec![egui::Event::PointerMoved(from), egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE }],
+        None,
+    );
+    android_shell_frame(
+        &mut app,
+        &ctx,
+        PORTRAIT,
+        PointerFrame::default(),
+        vec![egui::Event::PointerMoved(to)],
+        None,
+    );
+    android_shell_frame(
+        &mut app,
+        &ctx,
+        PORTRAIT,
+        touch_pointer_frame(to, false),
+        vec![
+            egui::Event::PointerMoved(to),
+            egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE },
+        ],
+        None,
+    );
+    assert!(!is_iso(&app.cam), "orbit should leave a non-iso view");
+    let home = registry::rect_of("axis_view:home").expect("view cube home");
+    android_touch_tap(&mut app, &ctx, PORTRAIT, home.center());
+    android_settle(&mut app, &ctx, PORTRAIT, 3);
+    assert!(is_iso(&app.cam), "home chip should restore iso after viewport orbit");
 }
 
 #[test]

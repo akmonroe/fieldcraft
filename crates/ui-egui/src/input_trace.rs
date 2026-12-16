@@ -6,6 +6,9 @@
 //!
 //! Logcat tag is `FieldCraft`; filter with:
 //! `adb logcat -s FieldCraft | rg fieldcraft::input`
+//!
+//! On Appearance without page scroll, the theme carousel's horizontal scroller often shows up in
+//! traces as a full-window widget (`Sense::click_and_drag`, id short form like `87BA`).
 
 use egui::{Context, Event, LayerId, Pos2, RawInput, WidgetRect};
 

@@ -55,9 +55,10 @@ pub const PAGES: &[Page<ModelApp>] = &[
         label: "prefs.structure.appearance",
         group: Some("prefs.structure.look"),
         handle: "prefs:page:Appearance",
-        // Android: avoid nesting settings_scroll over the theme grid's own scroller; that pairing
-        // swallowed modal touches on the emulator (#QA 0.10.4).
-        scroll: !cfg!(target_os = "android"),
+        // The kit modal must keep a bounded body on phones (`settings_scroll`); without it the
+        // page grows past the screen and the theme carousel's horizontal drag (widget trace ~87BA,
+        // full-window `Sense::click_and_drag`) steals modal touches (#QA 0.10.10).
+        scroll: true,
         draw: appearance,
         defaults: appearance_defaults,
     }),
@@ -828,11 +829,20 @@ pub const APPEARANCE_OFFERED: [&str; 3] = ["theme", "ui_scale", "color_vision"];
 
 /// Appearance: the kit's page over FieldCraft's settings.
 fn appearance(ui: &mut egui::Ui, app: &mut ModelApp) {
-    #[cfg(target_os = "android")]
     if kit::compact_viewport(ui.ctx()) {
-        // Stop the carousel offset snap loop from repainting every frame while a touch is down.
-        let offset = ui.make_persistent_id(("appearance_theme_picker", "offset"));
-        ui.data_mut(|d| d.remove::<f64>(offset.with("last_scroll")));
+        let key = ui.make_persistent_id("theme_picker_state");
+        let mut state = ui
+            .data(|d| d.get_temp::<kit::prefs_appearance_themes::ThemePickerState>(key))
+            .unwrap_or_default();
+        // Grid scrolls vertically inside the modal; the carousel's horizontal drag covers the
+        // phone window and blocks scrim, sidebar and footer taps (#QA 0.10.10).
+        state.grid = true;
+        ui.data_mut(|d| d.insert_temp(key, state));
+        #[cfg(target_os = "android")]
+        {
+            let offset = ui.make_persistent_id(("appearance_theme_picker", "offset"));
+            ui.data_mut(|d| d.remove::<f64>(offset.with("last_scroll")));
+        }
     }
     kit::prefs_appearance_page::appearance_page(ui, app);
 }

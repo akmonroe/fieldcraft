@@ -15,10 +15,10 @@ type PickerFuture = Pin<Box<dyn Future<Output = Option<String>> + 'static>>;
 
 use eframe::wgpu;
 use fieldcraft_engine::Session;
+use fieldcraft_ui_egui::ModelApp;
 use fieldcraft_ui_egui::files::{FilePicker, Filter, PickFile, Services};
 use solidcraft_theme::Tokens;
 use solidcraft_ui_kit::window_chrome;
-use fieldcraft_ui_egui::ModelApp;
 use winit::platform::android::activity::AndroidApp;
 
 #[cfg(feature = "assistant")]
@@ -104,9 +104,7 @@ pub fn run(app: AndroidApp) {
     let folders = Folders::find(&app);
     let log_dir = fieldcraft_io::recovery::data_dir().map(|dir| dir.join("logs"));
     if log::set_boxed_logger(Box::new(logcat::Logcat)).is_ok() {
-        let max = if std::env::var_os("FIELDCRAFT_INPUT_TRACE").is_some()
-            || std::env::var_os("FIELDCRAFT_ANDROID_INPUT_DEBUG").is_some()
-        {
+        let max = if std::env::var_os("FIELDCRAFT_INPUT_TRACE").is_some() || std::env::var_os("FIELDCRAFT_ANDROID_INPUT_DEBUG").is_some() {
             log::LevelFilter::Debug
         } else {
             log::LevelFilter::Info
@@ -201,9 +199,7 @@ impl Notice {
             Notice::Copying { name } => (format!("Copying {name}…"), false),
             Notice::Unreadable { name, reason } => (format!("Could not read {name}: {reason}"), true),
             Notice::NotWritten { name, reason } => (format!("Could not update {name}: {reason}"), true),
-            Notice::ExportFailed { name, reason } | Notice::Failed { name, reason } => {
-                (format!("Could not write {name}: {reason}"), true)
-            }
+            Notice::ExportFailed { name, reason } | Notice::Failed { name, reason } => (format!("Could not write {name}: {reason}"), true),
         };
         app.set_status(text, error);
     }
@@ -677,11 +673,30 @@ impl Shell {
         }
     }
 
+    fn merge_typed_event(&mut self, raw: &mut egui::RawInput, typed: Typed, modifiers: egui::Modifiers) {
+        if let Typed::Compose { text } = &typed {
+            self.compose_pending = text.clone();
+        } else if matches!(typed, Typed::Commit { .. }) {
+            self.compose_pending.clear();
+        }
+        crate::keyboard_merge::merge_typed(raw, typed, modifiers, &mut self.composing);
+    }
+
     /// The events the Activity queued: documents, typing, insets.
     fn platform_events(&mut self, raw: &mut egui::RawInput, modifiers: egui::Modifiers) {
         let mut notices = Vec::new();
         let mut open = Vec::new();
-        for event in java::take_events() {
+        let queued = java::take_events();
+        for event in &queued {
+            if event.get("kind").and_then(serde_json::Value::as_str) != Some("typed") {
+                continue;
+            }
+            match event.get("typed").cloned().map(serde_json::from_value::<Typed>) {
+                Some(Ok(typed)) => self.merge_typed_event(raw, typed, modifiers),
+                _ => log::warn!("Android: typing that doesn't read"),
+            }
+        }
+        for event in queued {
             let kind = event.get("kind").and_then(serde_json::Value::as_str).map(str::to_string);
             match kind.as_deref() {
                 Some("insets") => match serde_json::from_value::<Insets>(event) {
@@ -702,17 +717,7 @@ impl Shell {
                     }
                     Err(e) => log::warn!("Android: insets that don't read: {e}"),
                 },
-                Some("typed") => match event.get("typed").cloned().map(serde_json::from_value::<Typed>) {
-                    Some(Ok(typed)) => {
-                        if let Typed::Compose { text } = &typed {
-                            self.compose_pending = text.clone();
-                        } else if matches!(typed, Typed::Commit { .. }) {
-                            self.compose_pending.clear();
-                        }
-                        crate::keyboard_merge::merge_typed(raw, typed, modifiers, &mut self.composing);
-                    }
-                    _ => log::warn!("Android: typing that doesn't read"),
-                },
+                Some("typed") => {}
                 Some("picked") => {
                     let request = event.get("request").and_then(serde_json::Value::as_u64).and_then(|r| u32::try_from(r).ok());
                     let text = |key: &str| event.get(key).and_then(serde_json::Value::as_str).map(str::to_string);
@@ -846,11 +851,7 @@ impl Shell {
     /// The on-screen keyboard follows the app's request for text input, and copied text goes to
     /// the system clipboard.
     fn after_frame(&mut self, ctx: &egui::Context) {
-        let field = if ctx.egui_wants_keyboard_input() {
-            ctx.output(|o| o.ime.as_ref().map(|ime| ime.rect))
-        } else {
-            None
-        };
+        let field = if ctx.egui_wants_keyboard_input() { ctx.output(|o| o.ime.as_ref().map(|ime| ime.rect)) } else { None };
         let (taps, now) = ctx.input(|i| (keyboard::taps(&i.events), i.time));
         if let Some(show) = self.keyboard.frame(field, &taps, now) {
             java::show_keyboard(show);
@@ -1005,8 +1006,7 @@ impl eframe::App for Shell {
         if marked_stale {
             window_chrome::mark_input_stale(ctx);
         }
-        let stale_press = ctx.input(|i| i.pointer.any_down()) || marked_stale;
-        if stale_press && (self.composing || ctx.egui_wants_keyboard_input()) {
+        if marked_stale && (self.composing || ctx.egui_wants_keyboard_input()) {
             crate::keyboard_merge::flush_compose_before_stale(raw, &mut self.composing, &mut self.compose_pending, modifiers);
         }
         self.apply_touch_input_options(ctx);

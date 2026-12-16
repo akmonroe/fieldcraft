@@ -8,12 +8,7 @@ use egui::{Event, Modifiers, RawInput};
 
 /// Commit the composing preview before stale-input recovery injects pointer releases that can
 /// drop the last IME character ([`solidcraft_ui_kit::window_chrome::release_stale_input`]).
-pub fn flush_compose_before_stale(
-    raw: &mut RawInput,
-    composing: &mut bool,
-    compose_pending: &mut String,
-    modifiers: Modifiers,
-) {
+pub fn flush_compose_before_stale(raw: &mut RawInput, composing: &mut bool, compose_pending: &mut String, modifiers: Modifiers) {
     if *composing && !compose_pending.is_empty() {
         merge_typed(raw, Typed::Commit { text: compose_pending.clone() }, modifiers, composing);
         compose_pending.clear();
@@ -44,10 +39,14 @@ mod tests {
         let mut raw = RawInput::default();
         raw.events.push(Event::Text("dup".into()));
         merge_typed(&mut raw, Typed::Commit { text: "abc".into() }, Modifiers::NONE, &mut composing);
-        let text: Vec<_> = raw.events.iter().filter_map(|e| match e {
-            Event::Text(t) => Some(t.as_str()),
-            _ => None,
-        }).collect();
+        let text: Vec<_> = raw
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Text(t) => Some(t.as_str()),
+                _ => None,
+            })
+            .collect();
         assert_eq!(text, vec!["abc"], "winit duplicate removed, typed commit kept");
     }
 
@@ -69,14 +68,17 @@ mod tests {
         assert!(composing);
         merge_typed(&mut raw, Typed::Commit { text: "abc12".into() }, Modifiers::NONE, &mut composing);
         assert!(!composing);
-        let ime: Vec<_> = raw.events.iter().filter_map(|e| match e {
-            Event::Ime(egui::ImeEvent::Commit(s)) => Some(s.as_str()),
-            _ => None,
-        }).collect();
+        let ime: Vec<_> = raw
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Ime(egui::ImeEvent::Commit(s)) => Some(s.as_str()),
+                _ => None,
+            })
+            .collect();
         assert_eq!(ime, vec!["abc12"]);
     }
 
-    #[test]
     #[test]
     fn flush_compose_before_stale_keeps_the_last_character() {
         let mut composing = false;
@@ -88,10 +90,14 @@ mod tests {
         flush_compose_before_stale(&mut raw, &mut composing, &mut pending, Modifiers::NONE);
         assert!(!composing);
         assert!(pending.is_empty());
-        let text: Vec<_> = raw.events.iter().filter_map(|e| match e {
-            Event::Ime(egui::ImeEvent::Commit(s)) => Some(s.as_str()),
-            _ => None,
-        }).collect();
+        let text: Vec<_> = raw
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Ime(egui::ImeEvent::Commit(s)) => Some(s.as_str()),
+                _ => None,
+            })
+            .collect();
         assert_eq!(text, vec!["abc12"]);
     }
 
@@ -102,10 +108,14 @@ mod tests {
         merge_typed(&mut raw, Typed::Compose { text: "a".into() }, Modifiers::NONE, &mut composing);
         raw.events.push(Event::Text("dup".into()));
         merge_typed(&mut raw, Typed::Commit { text: "word".into() }, Modifiers::NONE, &mut composing);
-        let text: Vec<_> = raw.events.iter().filter_map(|e| match e {
-            Event::Text(t) => Some(t.clone()),
-            _ => None,
-        }).collect();
+        let text: Vec<_> = raw
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Text(t) => Some(t.clone()),
+                _ => None,
+            })
+            .collect();
         assert!(!text.iter().any(|t| t == "dup"));
         assert!(raw.events.iter().any(|e| matches!(e, Event::Ime(egui::ImeEvent::Commit(s)) if s == "word")));
     }
