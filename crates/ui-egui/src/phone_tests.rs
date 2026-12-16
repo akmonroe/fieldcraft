@@ -10,7 +10,10 @@ use crate::settings::PAGES;
 use solidcraft_ui_kit::prefs_window::Page;
 
 const PORTRAIT: egui::Vec2 = egui::vec2(400.0, 800.0);
+/// Typical phone portrait in dp (Pixel-class devices QA uses).
+const DEVICE_PORTRAIT: egui::Vec2 = egui::vec2(480.0, 1040.0);
 const LANDSCAPE: egui::Vec2 = egui::vec2(800.0, 400.0);
+const DEVICE_UI_SCALE: f32 = 1.15;
 const STATUS_TOP: f32 = 28.0;
 
 fn app() -> ModelApp {
@@ -75,6 +78,7 @@ fn android_shell_frame(
     if marked {
         solidcraft_ui_kit::window_chrome::mark_input_stale(ctx);
     }
+    crate::input_trace::apply_android_touch_options(ctx);
     crate::input_trace::hook_before(app, ctx, &raw, pointer.events.len(), pen_touches.len(), marked);
     solidcraft_ui_kit::window_chrome::release_stale_input_with_tracked_buttons_and_pen_touches(ctx, &mut raw, &pen_touches);
     app.raw_input_hook_with_pointers(ctx, &mut raw, pointer);
@@ -95,7 +99,14 @@ fn enable_phone(app: &mut ModelApp) {
 }
 
 fn android_input_options(ctx: &egui::Context) {
-    ctx.options_mut(|o| o.input_options.max_click_duration = 2.0);
+    crate::input_trace::apply_android_touch_options(ctx);
+}
+
+fn device_phone_layout(app: &mut ModelApp, ctx: &egui::Context) {
+    let mut appearance = app.appearance.clone();
+    appearance.ui_scale = DEVICE_UI_SCALE;
+    app.keep_appearance(appearance);
+    app.put_appearance_in_effect(ctx);
 }
 
 fn settle(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, n: usize) {
@@ -488,7 +499,6 @@ fn settings_modal_taps_on_every_page() {
 }
 
 #[test]
-#[test]
 fn settings_modal_release_pointer_gone_same_frame_clicks() {
     let ctx = egui::Context::default();
     android_input_options(&ctx);
@@ -521,6 +531,25 @@ fn settings_modal_release_pointer_gone_same_frame_clicks() {
     android_touch_tap(&mut app, &ctx, PORTRAIT, other.center());
     android_settle(&mut app, &ctx, PORTRAIT, 2);
     assert_eq!(app.settings.section, 1, "sidebar");
+}
+
+#[test]
+fn settings_gear_open_device_layout_cancel_after_850ms() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    device_phone_layout(&mut app, &ctx);
+    android_settle(&mut app, &ctx, DEVICE_PORTRAIT, 4);
+    assert!(app.phone.active());
+    let gear = registry::rect_of("app_bar:settings").expect("gear in app bar");
+    android_touch_tap(&mut app, &ctx, DEVICE_PORTRAIT, gear.center());
+    android_settle(&mut app, &ctx, DEVICE_PORTRAIT, 8);
+    assert!(app.settings.open, "gear opens Settings on device layout");
+    let cancel = registry::rect_of("prefs:cancel").expect("Cancel");
+    let t0 = 10_000.0;
+    android_touch_tap_at(&mut app, &ctx, DEVICE_PORTRAIT, cancel.center(), Some(t0), Some(t0 + 0.85));
+    android_settle(&mut app, &ctx, DEVICE_PORTRAIT, 2);
+    assert!(!app.settings.open, "850 ms Cancel on device-sized modal (Android touch options every frame)");
 }
 
 #[test]

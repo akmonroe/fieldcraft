@@ -803,8 +803,12 @@ impl Shell {
             self.solve.set_ui_scale(ui_scale);
             log::info!("Android: interface scale {} for a screen {across:.0} points across", self.solve.ui_scale());
         }
-        // SwiftShader / slow devices can exceed egui's default 0.8 s press window across two frames.
-        ctx.options_mut(|o| o.input_options.max_click_duration = 2.0);
+    }
+
+    /// Returning installs keep eframe storage, so `on_first_start` may not run; always widen the
+    /// click window (egui's default 0.8 s loses deliberate phone taps around 0.85 s).
+    fn apply_touch_input_options(&self, ctx: &egui::Context) {
+        fieldcraft_ui_egui::input_trace::apply_android_touch_options(ctx);
     }
 
     /// The layout follows the window's size in dp every frame, so a turn, a split screen or a
@@ -1005,6 +1009,7 @@ impl eframe::App for Shell {
         if stale_press && (self.composing || ctx.egui_wants_keyboard_input()) {
             crate::keyboard_merge::flush_compose_before_stale(raw, &mut self.composing, &mut self.compose_pending, modifiers);
         }
+        self.apply_touch_input_options(ctx);
         fieldcraft_ui_egui::input_trace::hook_before(&self.solve, ctx, raw, frame.events.len(), pen_touches.len(), marked_stale);
         window_chrome::release_stale_input_with_tracked_buttons_and_pen_touches(ctx, raw, &pen_touches);
         self.solve.raw_input_hook_with_pointers(ctx, raw, frame);
@@ -1019,6 +1024,7 @@ impl eframe::App for Shell {
             assistant::set_away(false);
             fieldcraft_engine::crash::background(false);
         }
+        self.apply_touch_input_options(&ctx);
         self.on_first_start(&ctx);
         self.follow_window_size(&ctx);
         self.paint_outside_content(ui);
