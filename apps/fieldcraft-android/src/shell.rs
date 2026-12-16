@@ -104,7 +104,14 @@ pub fn run(app: AndroidApp) {
     let folders = Folders::find(&app);
     let log_dir = fieldcraft_io::recovery::data_dir().map(|dir| dir.join("logs"));
     if log::set_boxed_logger(Box::new(logcat::Logcat)).is_ok() {
-        log::set_max_level(log::LevelFilter::Info);
+        let max = if std::env::var_os("FIELDCRAFT_INPUT_TRACE").is_some()
+            || std::env::var_os("FIELDCRAFT_ANDROID_INPUT_DEBUG").is_some()
+        {
+            log::LevelFilter::Debug
+        } else {
+            log::LevelFilter::Info
+        };
+        log::set_max_level(max);
     } else if let Some(dir) = log_dir.as_deref() {
         let _ = std::fs::create_dir_all(dir);
         let _ = fieldcraft_engine::logfile::install(dir, log::LevelFilter::Info);

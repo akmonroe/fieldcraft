@@ -1,13 +1,28 @@
 //! Opt-in Android / modal pointer tracing (`fieldcraft::input` log target).
 //!
-//! Enable with `FIELDCRAFT_INPUT_TRACE=1` or `FIELDCRAFT_ANDROID_INPUT_DEBUG=1` (legacy), then:
-//! `adb logcat -s fieldcraft::input` or `RUST_LOG=fieldcraft::input=debug`.
+//! On Android QA builds tracing is always on while Settings is open (logged at **info** so the
+//! default `Info` log cap still shows it). On desktop, set `FIELDCRAFT_INPUT_TRACE=1` or
+//! `FIELDCRAFT_ANDROID_INPUT_DEBUG=1` (legacy) for **debug** lines.
+//!
+//! Logcat tag is `FieldCraft`; filter with:
+//! `adb logcat -s FieldCraft | rg fieldcraft::input`
 
 use egui::{Context, Event, LayerId, Pos2, RawInput};
 
 use crate::ModelApp;
 
 const TARGET: &str = "fieldcraft::input";
+
+/// Log at info on Android (shell caps at Info); debug elsewhere.
+macro_rules! trace_log {
+    ($($t:tt)*) => {
+        if cfg!(target_os = "android") {
+            log::info!(target: TARGET, $($t)*);
+        } else {
+            log::debug!(target: TARGET, $($t)*);
+        }
+    };
+}
 
 pub fn enabled() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -46,8 +61,7 @@ pub fn hook_before(app: &ModelApp, ctx: &Context, raw: &RawInput, pointer_events
             i.pointer.interact_pos().or(i.pointer.latest_pos()),
         )
     });
-  log::debug!(
-        target: TARGET,
+    trace_log!(
         "hook_before: marked_stale={marked_stale} pen_touches={pen_touches} pointer_frame_events={pointer_events} \
          egui_any_down={any_down} primary_down={primary} prior_pos={pos:?} raw_events={sample:?}"
     );
@@ -66,8 +80,7 @@ pub fn hook_after(app: &ModelApp, ctx: &Context, raw: &RawInput) {
         _ => None,
     });
     let layer = at.map(|p| layer_at(ctx, p));
-    log::debug!(
-        target: TARGET,
+    trace_log!(
         "hook_after: chrome_blocked={chrome} top_modal={top_modal:?} focused={wants} \
          any_down={any_down} primary_down={primary} layer_at={layer:?} pos={at:?} raw_after={sample:?}"
     );
@@ -83,8 +96,7 @@ pub fn after_ui(app: &ModelApp, ctx: &Context) {
     let (any_down, primary, hover) = ctx.input(|i| (i.pointer.any_down(), i.pointer.primary_down(), i.pointer.hover_pos()));
     let top_modal = ctx.memory(|m| m.top_modal_layer());
     let layer = hover.map(|p| layer_at(ctx, p));
-    log::debug!(
-        target: TARGET,
+    trace_log!(
         "after_ui: section={} chrome_blocked={} top_modal={top_modal:?} \
          any_down={any_down} primary_down={primary} hover={hover:?} hover_layer={layer:?} \
          ok_rect={ok:?} cancel_rect={cancel:?}",
