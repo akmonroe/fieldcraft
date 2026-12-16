@@ -5,6 +5,8 @@ use solidcraft_ui_registry as registry;
 
 use super::*;
 use crate::files::{PrefsStore, Services};
+use crate::settings::PAGES;
+use solidcraft_ui_kit::prefs_window::Page;
 
 const PORTRAIT: egui::Vec2 = egui::vec2(400.0, 800.0);
 const LANDSCAPE: egui::Vec2 = egui::vec2(800.0, 400.0);
@@ -55,6 +57,9 @@ fn android_phone_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Ve
     }
     let mut raw = phone_raw(screen, events);
     solidcraft_ui_kit::window_chrome::collapse_pointer_motion(ctx, &mut raw);
+    if crate::settings::take_settings_stale_press_clear(app) {
+        solidcraft_ui_kit::window_chrome::mark_input_stale(ctx);
+    }
     solidcraft_ui_kit::window_chrome::release_stale_input(ctx, &mut raw);
     let mut out = ctx.run_ui(raw, |ui| {
         app.logic(ui.ctx());
@@ -71,6 +76,31 @@ fn settle(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, n: usize)
     for _ in 0..n {
         phone_frame(app, ctx, screen, Vec::new());
     }
+}
+
+fn android_settle(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, n: usize) {
+    for _ in 0..n {
+        android_phone_frame(app, ctx, screen, Vec::new());
+    }
+}
+
+fn page_handle(index: usize) -> &'static str {
+    match &PAGES[index] {
+        Page::Host(page) => page.handle,
+        _ => panic!("only host pages in PAGES"),
+    }
+}
+
+fn android_primary_tap(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, at: egui::Pos2) {
+    let press = |pressed| {
+        egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    };
+    android_phone_frame(app, ctx, screen, vec![press(true), press(false)]);
 }
 
 /// Like a real Android frame: Touch plus mirrored primary pointer events (egui-winit).
@@ -414,6 +444,46 @@ fn settings_modal_scrim_tap_cancels() {
     click_at(&mut app, &ctx, PORTRAIT, below);
     settle(&mut app, &ctx, PORTRAIT, 2);
     assert!(!app.settings.open, "modal scrim tap should Cancel");
+}
+
+#[test]
+fn settings_modal_taps_on_every_page() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    let n = PAGES.len();
+    for i in 0..n {
+        app.settings.section = i;
+        app.open_settings();
+        android_settle(&mut app, &ctx, PORTRAIT, 8);
+        let ok = registry::rect_of("prefs:ok").expect("OK on page {i}");
+        android_primary_tap(&mut app, &ctx, PORTRAIT, ok.center());
+        android_settle(&mut app, &ctx, PORTRAIT, 2);
+        assert!(!app.settings.open, "OK should close Settings on page {i} ({})", page_handle(i));
+
+        app.settings.section = i;
+        app.open_settings();
+        android_settle(&mut app, &ctx, PORTRAIT, 8);
+        let close = registry::rect_of("dialog:close").expect("× on page {i}");
+        android_primary_tap(&mut app, &ctx, PORTRAIT, close.center());
+        android_settle(&mut app, &ctx, PORTRAIT, 2);
+        assert!(!app.settings.open, "× should close Settings on page {i}");
+
+        if n > 1 {
+            app.settings.section = i;
+            app.open_settings();
+            android_settle(&mut app, &ctx, PORTRAIT, 8);
+            let other = (i + 1) % n;
+            let row = registry::rect_of(page_handle(other)).expect("sidebar row");
+            android_primary_tap(&mut app, &ctx, PORTRAIT, row.center());
+            android_settle(&mut app, &ctx, PORTRAIT, 3);
+            assert_eq!(app.settings.section, other, "sidebar from page {i}");
+            let cancel = registry::rect_of("prefs:cancel").expect("Cancel");
+            android_primary_tap(&mut app, &ctx, PORTRAIT, cancel.center());
+            android_settle(&mut app, &ctx, PORTRAIT, 2);
+            assert!(!app.settings.open);
+        }
+    }
 }
 
 #[test]

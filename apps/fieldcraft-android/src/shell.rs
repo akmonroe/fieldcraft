@@ -981,6 +981,9 @@ impl eframe::App for Shell {
             raw.events.push(egui::Event::Paste(text));
         }
         window_chrome::collapse_pointer_motion(ctx, raw);
+        if fieldcraft_ui_egui::settings::take_settings_stale_press_clear(&mut self.solve) {
+            window_chrome::mark_input_stale(ctx);
+        }
         // Same order as SolidCraft Android: release presses the OS or a lost gesture kept, then
         // the platform pointer frame (tracked-button recovery is for the web IME focus dance).
         window_chrome::release_stale_input(ctx, raw);

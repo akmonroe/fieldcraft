@@ -653,6 +653,8 @@ pub struct ModelApp {
     /// Settings (the kit's Preferences window, [`settings`]): open, the page shown, its search and
     /// the snapshot Cancel puts back.
     pub(crate) settings: solidcraft_ui_kit::prefs_window::State<settings::Snapshot>,
+    /// Set when Settings opens: the Android / phone raw-input hook marks stale once before input.
+    pub(crate) settings_clear_stale_press: bool,
     pub(crate) settings_edited: settings::Edited,
     /// Checking for and installing updates, when this run may ([`updates`]).
     updates: Option<updates::State>,
@@ -900,6 +902,7 @@ impl ModelApp {
             usage: None,
             consent_asked: false,
             settings: Default::default(),
+            settings_clear_stale_press: false,
             settings_edited: Default::default(),
             updates: None,
             reload: None,

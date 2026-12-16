@@ -98,6 +98,7 @@ impl ModelApp {
             system_dark: _,
             appearance: _,
             pointer_held: _,
+            settings_clear_stale_press: _,
             synthetic: _,
             synthetic_mods: _,
             synthetic_drops: _,
