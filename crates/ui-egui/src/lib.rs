@@ -54,6 +54,7 @@ pub mod navigation;
 pub mod node_move;
 pub mod orbit;
 pub mod input_sources;
+pub mod input_trace;
 pub mod phone;
 #[cfg(feature = "assistant")]
 pub mod agent_chat;
@@ -653,7 +654,7 @@ pub struct ModelApp {
     /// Settings (the kit's Preferences window, [`settings`]): open, the page shown, its search and
     /// the snapshot Cancel puts back.
     pub(crate) settings: solidcraft_ui_kit::prefs_window::State<settings::Snapshot>,
-    /// Set when Settings opens: the Android / phone raw-input hook marks stale once before input.
+    /// Android: release a viewport-held press on the next raw-input hook when Settings opens.
     pub(crate) settings_clear_stale_press: bool,
     pub(crate) settings_edited: settings::Edited,
     /// Checking for and installing updates, when this run may ([`updates`]).

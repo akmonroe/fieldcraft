@@ -58,12 +58,14 @@ fn android_shell_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Ve
     }
     let mut raw = phone_raw(screen, events);
     solidcraft_ui_kit::window_chrome::collapse_pointer_motion(ctx, &mut raw);
-    if crate::settings::take_settings_stale_press_clear(app) {
+    let marked = crate::settings::take_settings_stale_press_clear(app);
+    if marked {
         solidcraft_ui_kit::window_chrome::mark_input_stale(ctx);
     }
-    let pen_touches = app.pointers.pen_touch_ids(&pointer, &raw.events);
-    solidcraft_ui_kit::window_chrome::release_stale_input_with_tracked_buttons_and_pen_touches(ctx, &mut raw, &pen_touches);
+    crate::input_trace::hook_before(app, ctx, &raw, pointer.events.len(), 0, marked);
+    solidcraft_ui_kit::window_chrome::release_stale_input(ctx, &mut raw);
     app.raw_input_hook_with_pointers(ctx, &mut raw, pointer);
+    crate::input_trace::hook_after(app, ctx, &raw);
     let mut out = ctx.run_ui(raw, |ui| {
         app.logic(ui.ctx());
         app.ui(ui);
@@ -150,6 +152,15 @@ fn touch_pointer_frame(at: egui::Pos2, down: bool) -> PointerFrame {
 fn android_touch_tap(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, at: egui::Pos2) {
     android_shell_frame(app, ctx, screen, touch_pointer_frame(at, true), touch_egui_events(at, true));
     android_shell_frame(app, ctx, screen, touch_pointer_frame(at, false), touch_egui_events(at, false));
+}
+
+/// Like `adb shell input tap` / short touchscreen presses: down and up in one egui frame.
+fn android_adb_tap_same_frame(app: &mut ModelApp, ctx: &egui::Context, screen: egui::Vec2, at: egui::Pos2) {
+    let mut pointer = touch_pointer_frame(at, true);
+    pointer.events.push(touch_pointer_frame(at, false).events[0].clone());
+    let mut events = touch_egui_events(at, true);
+    events.extend(touch_egui_events(at, false));
+    android_shell_frame(app, ctx, screen, pointer, events);
 }
 
 /// Like a real Android frame: Touch plus mirrored primary pointer events (egui-winit).
@@ -378,6 +389,19 @@ fn phone_workflow_bar_after_portrait_landscape_portrait() {
     android_settle(&mut app, &ctx, LANDSCAPE, 4);
     android_settle(&mut app, &ctx, PORTRAIT, 4);
     assert!(app.phone.frame.is_some_and(|f| f.bar.is_positive()), "workflow bar after rotation");
+}
+
+#[test]
+fn settings_modal_adb_tap_same_frame_closes() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    enable_phone(&mut app);
+    app.open_settings();
+    android_settle(&mut app, &ctx, PORTRAIT, 8);
+    let cancel = registry::rect_of("prefs:cancel").expect("Cancel");
+    android_adb_tap_same_frame(&mut app, &ctx, PORTRAIT, cancel.center());
+    android_settle(&mut app, &ctx, PORTRAIT, 2);
+    assert!(!app.settings.open, "same-frame DOWN+UP should activate Cancel");
 }
 
 #[test]

@@ -359,10 +359,9 @@ impl ModelApp {
         let page = self.settings.section;
         self.settings.open_at(page, PAGES.len());
         self.ui.menu = None;
-        // A viewport press may still be held; clear it on the next raw-input hook, not while the
-        // modal is drawing (marking stale during UI broke every page in 0.10.5).
         self.settings_clear_stale_press = true;
     }
+
 
     /// Open Settings at the page `name` (`mouse3d`, as `ui.settings` names it), or at the page it
     /// last showed for a name that is no page.
@@ -392,7 +391,6 @@ fn options() -> Options<'static, ModelApp> {
     }
 }
 
-/// Whether opening Settings should release a viewport press on the next raw-input hook ([`Host::open_settings`]).
 pub fn take_settings_stale_press_clear(app: &mut ModelApp) -> bool {
     std::mem::take(&mut app.settings_clear_stale_press)
 }
@@ -400,6 +398,7 @@ pub fn take_settings_stale_press_clear(app: &mut ModelApp) -> bool {
 /// Draw Settings while it is open; where it stands is `ui.inspect`'s `settings` region.
 pub fn show(app: &mut ModelApp, ctx: &egui::Context) {
     window::show(ctx, app, PAGES, &options(), |_| {});
+    crate::input_trace::after_ui(app, ctx);
     if app.settings.open
         && let Some(rect) = solidcraft_ui_registry::rect_of(&format!("{PREFIX}:window"))
     {

@@ -987,29 +987,15 @@ impl eframe::App for Shell {
         }
         window_chrome::collapse_pointer_motion(ctx, raw);
         let frame = self.pointers.take();
-        if fieldcraft_ui_egui::settings::take_settings_stale_press_clear(&mut self.solve) {
+        let marked_stale = fieldcraft_ui_egui::settings::take_settings_stale_press_clear(&mut self.solve);
+        if marked_stale {
             window_chrome::mark_input_stale(ctx);
         }
-        let pen_touches = self.solve.pointers.pen_touch_ids(&frame, &raw.events);
-        window_chrome::release_stale_input_with_tracked_buttons_and_pen_touches(ctx, raw, &pen_touches);
+        fieldcraft_ui_egui::input_trace::hook_before(&self.solve, ctx, raw, frame.events.len(), 0, marked_stale);
+        // Same order as 0.10.4 (1ca042a), where General Settings touch worked on device.
+        window_chrome::release_stale_input(ctx, raw);
         self.solve.raw_input_hook_with_pointers(ctx, raw, frame);
-        if std::env::var_os("FIELDCRAFT_ANDROID_INPUT_DEBUG").is_some() && self.solve.settings_open() {
-            let pos = raw.events.iter().rev().find_map(|e| match e {
-                egui::Event::PointerButton { pos, .. } | egui::Event::PointerMoved(pos) | egui::Event::Touch { pos, .. } => Some(*pos),
-                _ => None,
-            });
-            if let Some(p) = pos {
-                let layer = ctx.layer_id_at(p);
-                let modal = ctx.memory(|m| m.top_modal_layer());
-                log::info!(
-                    "Android input debug: pointer {:?} layer {:?} top_modal {:?} settings={}",
-                    p,
-                    layer,
-                    modal,
-                    self.solve.settings_open()
-                );
-            }
-        }
+        fieldcraft_ui_egui::input_trace::hook_after(&self.solve, ctx, raw);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
